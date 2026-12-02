@@ -51,7 +51,9 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, init
 
     setActiveTab(initialTab || 'overview')
     setMenuAudit(null)
-    setMenuSubTab('glovo')
+    const hasGlovoUrl = Boolean(restaurant.glovo_url && !String(restaurant.glovo_url).includes('/search'))
+    const hasWoltUrl = Boolean(restaurant.wolt_url && !String(restaurant.wolt_url).includes('/search'))
+    setMenuSubTab(hasGlovoUrl ? 'glovo' : hasWoltUrl ? 'wolt' : 'iiko_stop')
 
     // Fetch stops: try API first, fallback to Supabase direct query
     setLoadingStops(true)
@@ -109,8 +111,12 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, init
 
   if (!isOpen || !restaurant) return null
 
-  const glovoMissingCount = menuAudit?.platforms?.glovo?.missing_on_platform?.length || 0
-  const woltMissingCount = menuAudit?.platforms?.wolt?.missing_on_platform?.length || 0
+  const configuredPlatforms = ['glovo', 'wolt', 'bolt'].filter(p =>
+    Boolean(restaurant[`${p}_url`] && !String(restaurant[`${p}_url`]).includes('/search'))
+  )
+  const configuredMenuPlatforms = configuredPlatforms.filter(p => p === 'glovo' || p === 'wolt')
+  const glovoMissingCount = configuredMenuPlatforms.includes('glovo') ? (menuAudit?.platforms?.glovo?.missing_on_platform?.length || 0) : 0
+  const woltMissingCount = configuredMenuPlatforms.includes('wolt') ? (menuAudit?.platforms?.wolt?.missing_on_platform?.length || 0) : 0
   const iikoStopCount = menuAudit?.iiko?.stop_list_count || 0
   const totalMenuIssues = glovoMissingCount + woltMissingCount + iikoStopCount
 
@@ -324,13 +330,14 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, init
                 </div>
               </div>
 
-              {/* Platform links */}
+              {/* Platform links — afișăm STRICT platformele active pe care operează locația */}
+              {configuredPlatforms.length > 0 && (
               <div>
                 <h4 className="text-[12px] font-semibold text-slate-600 dark:text-slate-300 mb-2">
                   {t('settings.section_platform_links')}
                 </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {['glovo', 'wolt', 'bolt'].map(platform => {
+                <div className={`grid grid-cols-1 ${configuredPlatforms.length === 2 ? 'sm:grid-cols-2' : configuredPlatforms.length >= 3 ? 'sm:grid-cols-3' : ''} gap-2.5`}>
+                  {configuredPlatforms.map(platform => {
                     const url = restaurant[`${platform}_url`]
                     return (
                       <div
@@ -341,26 +348,21 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, init
                           <PlatformLogo platform={platform} size={20} />
                           <span className="text-[12.5px] font-semibold capitalize text-slate-900 dark:text-white">{platform === 'bolt' ? 'Bolt Food' : platform}</span>
                         </div>
-                        {url ? (
-                          <a
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="apple-btn-sm text-[#047857] dark:text-[#10B981]"
-                          >
-                            <span>Link</span>
-                            <ExternalLink size={10} />
-                          </a>
-                        ) : (
-                          <span className="text-[11px] text-slate-400">
-                            {language === 'ru' ? 'Нет' : language === 'en' ? 'Missing' : 'Lipsă'}
-                          </span>
-                        )}
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="apple-btn-sm text-[#047857] dark:text-[#10B981]"
+                        >
+                          <span>Link</span>
+                          <ExternalLink size={10} />
+                        </a>
                       </div>
                     )
                   })}
                 </div>
               </div>
+              )}
 
               {/* iiko organization */}
               {restaurant.iiko_restaurant_id && (
@@ -499,8 +501,8 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, init
                 </div>
               ) : menuAudit ? (
                 <>
-                  {/* 3 Summary KPI Cards */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {/* Summary KPI Cards — afișăm STRICT platformele active ale locației (fără N/A pe canale inexistente) */}
+                  <div className={`grid grid-cols-1 ${configuredMenuPlatforms.length >= 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2.5`}>
                     <div className="apple-inset-card p-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
@@ -517,7 +519,7 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, init
                       </div>
                     </div>
 
-                    {['glovo', 'wolt'].map(plat => {
+                    {configuredMenuPlatforms.map(plat => {
                       const pData = menuAudit.platforms?.[plat]
                       const miss = pData?.missing_on_platform?.length || 0
                       const desync = pData?.iiko_stop_desync?.length || 0
@@ -537,7 +539,7 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, init
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-500/12 text-slate-500 dark:text-slate-400">
-                                N/A
+                                —
                               </span>
                             )}
                           </div>
@@ -566,11 +568,11 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, init
                     })}
                   </div>
 
-                  {/* Sub-tabs: Glovo / Wolt / iiko Stop-List / Istoric Produse */}
+                  {/* Sub-tabs: doar platformele active ale locației + Stop-List iiko + Istoric Produse */}
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {[
-                      { id: 'glovo', label: 'Glovo vs iiko', count: glovoMissingCount },
-                      { id: 'wolt', label: 'Wolt vs iiko', count: woltMissingCount },
+                      ...(configuredMenuPlatforms.includes('glovo') ? [{ id: 'glovo', label: 'Glovo vs iiko', count: glovoMissingCount }] : []),
+                      ...(configuredMenuPlatforms.includes('wolt') ? [{ id: 'wolt', label: 'Wolt vs iiko', count: woltMissingCount }] : []),
                       { id: 'iiko_stop', label: 'Stop-List iiko', count: iikoStopCount },
                       { id: 'history', label: language === 'ru' ? 'История блюд' : language === 'en' ? 'Product History' : 'Istoric Produse', count: menuAudit.history?.length || 0 }
                     ].map(st => (

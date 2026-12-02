@@ -496,17 +496,21 @@ export default function Monitoring() {
           aVal = (aVal || '').toLowerCase();
           bVal = (bVal || '').toLowerCase();
         } else if (['glovo', 'wolt', 'bolt', 'iiko'].includes(sortConfig.key)) {
-          const getStatusRank = (status) => {
+          const pKey = sortConfig.key;
+          const hasPlat = (row) => pKey === 'iiko'
+            ? Boolean(row.iiko_restaurant_id)
+            : Boolean(row[`${pKey}_url`] && !String(row[`${pKey}_url`]).includes('/search'));
+          const getStatusRank = (row) => {
+            if (!hasPlat(row)) return 4; // Locațiile care nu operează pe platforma respectivă rămân mereu la final
+            const status = getLatestCheck(row.id, pKey)?.final_status;
             const norm = status?.toLowerCase();
             if (norm === 'error') return 0;
             if (norm === 'offline' || norm === 'closed' || norm === 'unavailable') return 1;
             if (!status) return 2;
             return 3;
           };
-          const aCheck = getLatestCheck(a.id, sortConfig.key)?.final_status;
-          const bCheck = getLatestCheck(b.id, sortConfig.key)?.final_status;
-          aVal = getStatusRank(aCheck);
-          bVal = getStatusRank(bCheck);
+          aVal = getStatusRank(a);
+          bVal = getStatusRank(b);
         }
 
         if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
@@ -1301,10 +1305,11 @@ export default function Monitoring() {
                         if (!hasPlatform) {
                           return (
                             <td key={p} className="px-4 py-2.5 text-center align-middle whitespace-nowrap">
-                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${
-                                isDark ? 'bg-slate-800/40 border-slate-800 text-slate-500' : 'bg-slate-100 border-slate-200 text-slate-400'
-                              }`}>
-                                {language === 'ru' ? 'Нет канала' : language === 'en' ? 'No channel' : 'Fără canal'}
+                              <span
+                                className="text-xs font-medium text-slate-300 dark:text-slate-700 select-none"
+                                title={language === 'ru' ? 'Точка не работает на этой платформе' : language === 'en' ? 'Not listed on this platform' : 'Locația nu operează pe această platformă'}
+                              >
+                                —
                               </span>
                             </td>
                           );

@@ -574,17 +574,12 @@
     "glovo_use_api": false
   },
   "279e862d-9036-4843-9bcc-69580afe97e0": {
-    "name": "Smash Me Constanta (Crunch)",
+    "name": "CONSTANTA (Crunch)",
     "city": "CONSTANTA",
     "wolt_id": "69f993b1ada408041e3933b8",
     "wolt_slug": "cru-u-unch-69f993b1ada408041e3933b8",
     "bolt_provider_id": 200855,
-    "bolt_name": "Crunch City Park",
-    "glovo_url": "https://glovoapp.com/ro/ro/constanta/stores/smash-me",
-    "glovo_slug": "smash-me",
-    "glovo_city_code": "CTA",
-    "glovo_store_id": "544850",
-    "glovo_use_api": true
+    "bolt_name": "Crunch City Park"
   },
   "3ebb63ac-0036-4ad3-ae86-91be5541ab19": {
     "name": "TARGU MURES (Poki Woki)",

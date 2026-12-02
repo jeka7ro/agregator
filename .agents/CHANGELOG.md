@@ -1,5 +1,18 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-02 14:53 — Izolare Canale Neconfigurate (Fără „Lipsă / N/A” pe Platforme Inexistente) + Curățare Constanța City Park
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Constanța City Park (Supabase + [platform-store-map.json](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/data/platform-store-map.json)):** dezactivat `Smash Me Constanta (Smash Me)` (închis definitiv, Syrve `401`), redenumit `CONSTANTA (Crunch)` cu Wolt + Bolt reale (`Crunch City Park`) și Syrve `Poki-Woki Constanta` (`29ba038b...`, `58/58 = 100%` Wolt vs iiko), aliniat `CONSTANTA (Poki Woki)` pe `29ba038b...` (`98/98 = 100%` Glovo & Wolt vs iiko), și curățat `412` stop-uri false în afara programului din `stop_events`.
+  - **Zero informații false pe locații fără Bolt / Wolt / Glovo (ex. Balotești fără Bolt, Tulcea fără Wolt, Constanța Crunch fără Glovo):**
+    - [Monitoring.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/Monitoring.jsx): înlocuit pill-ul zgomotos `Fără canal` cu un `—` discret (cu tooltip explicativ) și mutat locațiile fără canal la finalul sortării (`rank 4`, sub `Online`), ca să nu apară niciodată alături de erori/stop-uri.
+    - [RestaurantDetailsModal.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/components/RestaurantDetailsModal.jsx): în Tab 1 (`Link-uri Platforme`) și Tab 3 (`Meniu vs iiko`) se afișează **strict platformele active** ale locației (fără carduri `Lipsă` sau `N/A —`), iar sub-tab-ul implicit din `Meniu vs iiko` pornește automat pe prima platformă disponibilă (`Wolt vs iiko` la `CONSTANTA (Crunch)`, `Glovo vs iiko` la `TULCEA`).
+    - [live-platform-checkers.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/live-platform-checkers.js) & [menu-audit.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/menu-audit.js): scanerele și cron-ul sar automat orice platformă unde `*_url` lipsește (`null`), eliminând complet check-urile sau alertele fantomă pe canale inexistente.
+  - **Oradea (Supabase):** dezactivate cele `2` dubluri încrucișate (`fb9b4059` & `dfc3d38a`), rămânând curat `1× ORADEA (Roll Master)` pe `SM ORADEA` (`f4742901`) și `1× ORADEA (Poki Woki)` pe `IKURA ORADEA` (`d1cb5d9d`) — `0` duplicate active în toată rețeaua (`49` locații active curate).
+- **Fișiere:** `data/platform-store-map.json`, `lib/live-platform-checkers.js`, `lib/menu-audit.js`, `src/pages/Monitoring.jsx`, `src/components/RestaurantDetailsModal.jsx`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (pushed & deployed pe Netlify producție)
+- **Build / Teste:** `node --check` OK; `npm run build` OK; `run_prepush_audit.py` VERDE (`24/24 PASS`).
+
 ### 2026-12-02 14:04 — Mascare GDPR Nume & Telefon Client (Implicit Mascate · Deblocare 1-Click EXCLUSIV Admin)
 - **Autor:** Antigravity
 - **Ce s-a făcut:**
