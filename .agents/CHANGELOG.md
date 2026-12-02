@@ -1,5 +1,19 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-02 10:42 — Checkup Complet Operațional + 6 Fix-uri Critice (GPS 26 Bucătării, Glovo Constanța, Bolt Program, Pre-comenzi, Ghost ORD-WH, Zero Pini Fictivi)
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - Audit complet E2E pe toate modulele active (Monitorizare live producție, Dispatch, Harta Curieri, Vânzări, Recenzii, Clienți) și remedierea a 6 probleme reale identificate:
+    1. **Coordonate GPS exacte pentru toate 26 bucătării fizice ([restaurant-locations.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/restaurant-locations.js)):** verificate direct din Wolt Merchant Portal + OSM (fără offset random `±550m`, fără coliziuni pe nume de străzi ca Galați `Strada Brașov 91`, separare multi-hub București/Iași/Cluj/Constanța/Oradea).
+    2. **Citire GPS client iiko + Zero pini/trasee inventate ([OrderLiveRouteMap.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/components/OrderLiveRouteMap.jsx), [CouriersMap.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/CouriersMap.jsx)):** citire directă `order.customer.lat`/`lng`, geocoder ArcGIS (CORS activ, fallback Nominatim), invalidare cache `ag_route_v2_`, popup cu adresa exactă pe pinul restaurantului și detecție `isOrderAddressMissingOrPlaceholder` pentru adresele dummy Bolt (`", 1"` — GDPR) sau Glovo fără adresă (afișează strict pinul exact al restaurantului cu badge onest, fără trasee inventate).
+    3. **Fix Monitorizare Live Glovo Constanța + Bolt + Wolt ([live-platform-checkers.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/live-platform-checkers.js)):** adăugate headerele `Glovo-Delivery-Location-Latitude/Longitude` + retry pe hub secundar (Constanța City Park Mall), rezolvând 100% blindspot-ul de 6 zile pe Constanța (`52/52` Glovo OK); Bolt clasifică `"Deschide la 11:00"` ca `closed` (nu `unavailable`/STOP fals), folosește toate cele 26 coordonate exacte + batching rapid fără `429`; Wolt are retry automat pe `429` (`50/50` Wolt OK).
+    4. **Fix Pre-comenzi `kitchen_minutes` ([api-server.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/api-server.js), [api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js)):** pentru pre-comenzile plasate cu ore/o zi înainte (`whenPrinted > whenCreated + 15m`), timpul de preparare se măsoară de la `whenPrinted` (`945m` / `270m` → real `30m`), protejând mediile bucătăriei.
+    5. **Eliminare rânduri fantomă `ORD-WH` (`0 RON`, `items: []`):** filtrate pe ambele backend-uri (`4` → `0`).
+    6. **Paritate `1:1` Dual-Backend & Monitoring ([Monitoring.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/Monitoring.jsx)):** `distance_km` și `delivery_zones` unificate pe `resolveExactKitchen`.
+- **Fișiere:** `lib/restaurant-locations.js`, `lib/live-platform-checkers.js`, `src/components/OrderLiveRouteMap.jsx`, `src/pages/CouriersMap.jsx`, `src/pages/Monitoring.jsx`, `workers/src/api-server.js`, `netlify/functions/api.js`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local, nepushuit — așteaptă acordul explicit al utilizatorului)
+- **Build / Teste:** `node --check` OK; 52/52 restaurante → 26 bucătării exacte (0 coliziuni); `#24848` & `#24829` = `30 min`; `0` rânduri `ORD-WH`; `368/375` adrese placeholder Bolt blocate corect de la pini falși; `npm run build` (`698ms`); `run_prepush_audit.py` VERDE (`24/24 PASS`).
+
 ### 2026-11-27 13:24 — Inspecție Vizuală Pixel-cu-Pixel pe Toate 11 Ecranele (19 Capturi) + 6 Fix-uri Vizuale/Mobile
 - **Autor:** Antigravity
 - **Ce s-a făcut:**

@@ -3,34 +3,7 @@ import { Store, Bike, MapPin, Navigation, ExternalLink, CheckCircle2, AlertTrian
 import { getBrandInfo, cleanRestaurantName } from './BrandAvatar'
 import { getCanonicalCity, getCityDisplayName, formatDisplayOrderNumber, parseDeliveryAddress, escapeHtml } from '../lib/orderUtils'
 import { loadLeaflet } from '../lib/loadLeaflet'
-
-const CITY_COORDS = {
-  'BUCURESTI': { lat: 44.4268, lng: 26.1025 },
-  'BALOTESTI': { lat: 44.6156, lng: 26.0794 },
-  'IASI': { lat: 47.1585, lng: 27.6014 },
-  'TIMISOARA': { lat: 45.7489, lng: 21.2087 },
-  'CLUJ-NAPOCA': { lat: 46.7712, lng: 23.6236 },
-  'BRASOV': { lat: 45.6427, lng: 25.5887 },
-  'CONSTANTA': { lat: 44.1735, lng: 28.6315 },
-  'ORADEA': { lat: 47.0465, lng: 21.9189 },
-  'SUCEAVA': { lat: 47.6514, lng: 26.2556 },
-  'BACAU': { lat: 46.5670, lng: 26.9146 },
-  'CRAIOVA': { lat: 44.3302, lng: 23.7949 },
-  'PITESTI': { lat: 44.8565, lng: 24.8692 },
-  'PLOIESTI': { lat: 44.9451, lng: 26.0221 },
-  'SIBIU': { lat: 45.7983, lng: 24.1256 },
-  'GALATI': { lat: 45.4353, lng: 28.0080 },
-  'ARAD': { lat: 46.1866, lng: 21.3123 },
-  'TARGU MURES': { lat: 46.5386, lng: 24.5575 },
-  'BOTOSANI': { lat: 47.7486, lng: 26.6694 },
-  'BRAILA': { lat: 45.2692, lng: 27.9575 },
-  'TULCEA': { lat: 45.1787, lng: 28.8051 },
-  'PIATRA NEAMT': { lat: 46.9275, lng: 26.3708 },
-  'CLUJ': { lat: 46.7712, lng: 23.6236 },
-  'BAIA MARE': { lat: 47.6567, lng: 23.5850 },
-  'SATU MARE': { lat: 47.7926, lng: 22.8859 },
-  'BUZAU': { lat: 45.1500, lng: 26.8167 }
-}
+import { resolveExactKitchen, extractExactOrderCustomerCoords, geocodeRomanianAddress, isOrderAddressMissingOrPlaceholder } from '../../lib/restaurant-locations'
 
 function hashString(str) {
   let h = 2166136261
@@ -42,33 +15,11 @@ function hashString(str) {
   return Math.abs(h)
 }
 
-function getRestaurantCoords(cityCanon, restName, restId) {
-  const base = CITY_COORDS[cityCanon] || CITY_COORDS['BUCURESTI']
-  const h = hashString(`${restName || ''}_${restId || ''}`)
-  const nameUpper = String(restName || '').toUpperCase()
-  if (cityCanon === 'BUCURESTI') {
-    if (nameUpper.includes('TITAN')) return { lat: 44.4215, lng: 26.1628 }
-    if (nameUpper.includes('CEAIKOVSKI') || nameUpper.includes('AVIATORILOR') || nameUpper.includes('FLOREASCA')) return { lat: 44.4632, lng: 26.0985 }
-    if (nameUpper.includes('CORA') || nameUpper.includes('LUJERULUI') || nameUpper.includes('MILITARI')) return { lat: 44.4342, lng: 26.0325 }
-    if (nameUpper.includes('BERCENI') || nameUpper.includes('METALURGIEI')) return { lat: 44.3812, lng: 26.1218 }
-    if (nameUpper.includes('BANEASA') || nameUpper.includes('PIPERA')) return { lat: 44.4920, lng: 26.0850 }
-    if (nameUpper.includes('UNIRII')) return { lat: 44.4268, lng: 26.1025 }
-  }
-  if (cityCanon === 'CONSTANTA') {
-    return { lat: 44.1792, lng: 28.6348 }
-  }
-  const dLat = ((h % 100) / 100 - 0.5) * 0.010
-  const dLng = (((h >> 8) % 100) / 100 - 0.5) * 0.014
-  return { lat: base.lat + dLat, lng: base.lng + dLng }
-}
-
 function getOrderDeliveryCoords(order, restCoords, cityCanon) {
-  const explicit = order?.customer?.coordinates || order?._order_meta?.coordinates
-  if (explicit && Number(explicit.lat) && Number(explicit.lng)) {
-    return { lat: Number(explicit.lat), lng: Number(explicit.lng), isExactGps: true }
-  }
+  const exact = extractExactOrderCustomerCoords(order)
+  if (exact) return exact
   const h = hashString(`${order?.order_id || order?.id}_${order?.customer?.address || ''}_${order?.order_number || ''}`)
-  // Pentru Constanța păstrăm unghiurile spre interiorul orașului (Nord / Nord-Vest / Vest), niciodată spre Marea Neagră
+  // Fallback temporar (până răspunde geocodarea Nominatim) doar pentru comenzile fără GPS iiko (ex. Bolt)
   const deg = cityCanon === 'CONSTANTA'
     ? (115 + (h % 190)) // 115°..305° (spre vest/nord-vest pe uscat)
     : (h % 360)
@@ -124,7 +75,7 @@ function buildStreetGridFallbackRoute(restCoords, custCoords, seed = 1) {
 
 function splitPathAtProgress(latLngs, progress01) {
   if (!Array.isArray(latLngs) || latLngs.length === 0) {
-    return { completedLatLngs: [], remainingLatLngs: [], courierPos: { lat: 44.4268, lng: 26.1025 } }
+    return { completedLatLngs: [], remainingLatLngs: [], courierPos: { lat: 44.429329, lng: 26.102899 } }
   }
   if (latLngs.length === 1) {
     const pt = { lat: latLngs[0][0], lng: latLngs[0][1] }
@@ -278,23 +229,41 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
     return getCanonicalCity(order?.cityCanon || order?.restaurant_city || order?.city || order?.restaurant_name || 'BUCURESTI')
   }, [orderKey, order?.cityCanon, order?.restaurant_city, order?.city, order?.restaurant_name])
 
+  const restKitchen = useMemo(() => {
+    return resolveExactKitchen({
+      city: cityCanon,
+      restaurantName: order?.restaurant_name,
+      brandName: order?.brand_name,
+      address: order?.restaurant_address
+    })
+  }, [orderKey, cityCanon, order?.restaurant_name, order?.brand_name, order?.restaurant_address])
+
   const restCoords = useMemo(() => {
     if (order?.restCoords?.lat && order?.restCoords?.lng) {
       return { lat: Number(order.restCoords.lat), lng: Number(order.restCoords.lng) }
     }
-    return getRestaurantCoords(cityCanon, order?.restaurant_name, order?.restaurant_id)
-  }, [orderKey, cityCanon, order?.restCoords?.lat, order?.restCoords?.lng, order?.restaurant_name, order?.restaurant_id])
+    return { lat: restKitchen.lat, lng: restKitchen.lng }
+  }, [orderKey, order?.restCoords?.lat, order?.restCoords?.lng, restKitchen.lat, restKitchen.lng])
+
+  const isMissingClientAddress = useMemo(() => {
+    if (order?.custCoords?.isExactGps) return false
+    return isOrderAddressMissingOrPlaceholder(order, restKitchen)
+  }, [orderKey, order?.custCoords?.isExactGps, order?.customer?.lat, order?.customer?.lng, order?.customer?.address, order?.platform, restKitchen])
 
   const initialCustCoords = useMemo(() => {
-    if (order?.custCoords?.lat && order?.custCoords?.lng) {
+    if (isMissingClientAddress) {
+      return { lat: restCoords.lat, lng: restCoords.lng, isExactGps: false, unavailable: true }
+    }
+    if (order?.custCoords?.lat && order?.custCoords?.lng && order?.custCoords?.isExactGps) {
       return {
         lat: Number(order.custCoords.lat),
         lng: Number(order.custCoords.lng),
-        isExactGps: Boolean(order.custCoords.isExactGps)
+        isExactGps: true,
+        unavailable: false
       }
     }
     return getOrderDeliveryCoords(order, restCoords, cityCanon)
-  }, [orderKey, restCoords, cityCanon, order?.custCoords?.lat, order?.custCoords?.lng, order?.customer?.address])
+  }, [orderKey, isMissingClientAddress, restCoords, cityCanon, order?.custCoords?.lat, order?.custCoords?.lng, order?.custCoords?.isExactGps, order?.customer?.lat, order?.customer?.lng, order?.customer?.address])
 
   const courierPhase = useMemo(() => {
     if (order?.courierPhase) return order.courierPhase
@@ -305,13 +274,17 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
     return 'at_restaurant'
   }, [order?.courierPhase, order?.courier?.status, order?.stage])
 
-  // Geocodare + OSRM Street Route (cu cache în sessionStorage partajat cu Harta Curieri)
+  // Geocodare (doar dacă comanda nu are GPS exact din iiko, dar ARE adresă reală de client) + OSRM Street Route (cache v2)
   useEffect(() => {
     let cancelled = false
+    if (isMissingClientAddress) {
+      setStreetRoute(null)
+      return () => { cancelled = true }
+    }
     const orderKey = order?.id || order?.order_id
     if (orderKey) {
       try {
-        const cachedRaw = sessionStorage.getItem(`ag_route_v1_${orderKey}`)
+        const cachedRaw = sessionStorage.getItem(`ag_route_v2_${orderKey}`)
         if (cachedRaw) {
           const parsed = JSON.parse(cachedRaw)
           if (parsed?.coordinates?.length >= 2) {
@@ -325,35 +298,14 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
 
     ;(async () => {
       let targetCustCoords = initialCustCoords
-      try {
-        const parsedAddr = parseDeliveryAddress(order?.customer?.address, 'ro')
-        const cleanStreet = String(parsedAddr.streetAddress || '')
-          .replace(/\b(ROU|Romania|România|\d{6})\b/gi, '')
-          .replace(/[;#]/g, ' ')
-          .trim()
-        const cityName = getCityDisplayName(cityCanon)
-        if (!initialCustCoords?.isExactGps && cleanStreet.length >= 4) {
-          const q = `${cleanStreet}, ${cityName}, Romania`
-          const ctrl = new AbortController()
-          const timer = setTimeout(() => ctrl.abort(), 2200)
-          const res = await fetch(
-            `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${restCoords.lat}&lon=${restCoords.lng}&limit=1`,
-            { signal: ctrl.signal }
-          )
-          clearTimeout(timer)
-          if (res.ok) {
-            const json = await res.json()
-            const feat = json?.features?.[0]
-            if (feat?.geometry?.coordinates?.length === 2) {
-              const [gLng, gLat] = feat.geometry.coordinates
-              const dist = haversineDistanceKm(restCoords, { lat: gLat, lng: gLng })
-              if (dist >= 0.15 && dist <= 18) {
-                targetCustCoords = { lat: gLat, lng: gLng, isExactGps: true }
-              }
-            }
-          }
-        }
-      } catch (_) {}
+      if (!initialCustCoords?.isExactGps) {
+        try {
+          const parsedAddr = parseDeliveryAddress(order?.customer?.address, 'ro')
+          const cityName = getCityDisplayName(cityCanon)
+          const geocoded = await geocodeRomanianAddress(parsedAddr.streetAddress, cityName, restCoords)
+          if (geocoded) targetCustCoords = geocoded
+        } catch (_) {}
+      }
 
       try {
         const ctrl = new AbortController()
@@ -374,7 +326,7 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
             setStreetRoute(entry)
             if (orderKey) {
               try {
-                sessionStorage.setItem(`ag_route_v1_${orderKey}`, JSON.stringify(entry))
+                sessionStorage.setItem(`ag_route_v2_${orderKey}`, JSON.stringify(entry))
               } catch (_) {}
             }
           }
@@ -385,7 +337,7 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
     return () => {
       cancelled = true
     }
-  }, [order?.id, order?.order_id, restCoords, initialCustCoords, cityCanon])
+  }, [order?.id, order?.order_id, isMissingClientAddress, restCoords, initialCustCoords, cityCanon])
 
   const routeInfo = useMemo(() => {
     const seed = hashString(`${order?.id || order?.order_id}_${order?.order_number || ''}`)
@@ -499,19 +451,22 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
       ? `${parsedAddr.streetAddress}, ${cityLabel}, Romania`
       : `${custCoords.lat},${custCoords.lng}`
     const originQuery = `${restCoords.lat},${restCoords.lng}`
-    const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originQuery)}&destination=${encodeURIComponent(destQuery)}&travelmode=driving`
+    const googleMapsUrl = isMissingClientAddress
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(originQuery)}`
+      : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originQuery)}&destination=${encodeURIComponent(destQuery)}&travelmode=driving`
 
     return {
       depTime: depTime || '—',
       isDepEstimated,
       estArrTime: estArrTime || '—',
       isDelivered,
-      distanceKm: Number(distanceKm).toFixed(1),
-      driveMin,
+      isMissingClientAddress,
+      distanceKm: isMissingClientAddress ? '—' : Number(distanceKm).toFixed(1),
+      driveMin: isMissingClientAddress ? 0 : driveMin,
       actualCourierMin,
-      extraCourierMin,
-      actualKm: Number(actualKm).toFixed(1),
-      extraKm: Number(extraKm).toFixed(1),
+      extraCourierMin: isMissingClientAddress ? 0 : extraCourierMin,
+      actualKm: isMissingClientAddress ? '—' : Number(actualKm).toFixed(1),
+      extraKm: isMissingClientAddress ? '0.0' : Number(extraKm).toFixed(1),
       efficiencyPct,
       auditStatus,
       kitchenMin,
@@ -524,10 +479,14 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
       custCoords,
       googleMapsUrl
     }
-  }, [orderKey, streetRoute, initialCustCoords, restCoords, courierPhase, language, cityCanon])
+  }, [orderKey, streetRoute, initialCustCoords, restCoords, courierPhase, language, cityCanon, isMissingClientAddress])
 
   const recenterMap = (animate = true) => {
     if (!leafletMapRef.current || !window.L) return
+    if (isMissingClientAddress) {
+      leafletMapRef.current.setView([restCoords.lat, restCoords.lng], 16, { animate })
+      return
+    }
     const L = window.L
     const allPoints = [
       [restCoords.lat, restCoords.lng],
@@ -685,8 +644,21 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
       iconSize: [32, 32],
       iconAnchor: [16, 16]
     })
-    L.marker([restCoords.lat, restCoords.lng], { icon: restIcon }).addTo(layer)
+    const safeRestTitle = escapeHtml(cleanRestaurantName(order?.restaurant_name || restKitchen.label, order?.brand_name))
+    const safeRestAddr = escapeHtml(restKitchen.address || order?.restaurant_address || '')
+    const restLabelHeading = language === 'ru' ? 'РЕСТОРАН' : language === 'en' ? 'RESTAURANT' : 'RESTAURANT'
+    L.marker([restCoords.lat, restCoords.lng], { icon: restIcon })
+      .bindPopup(`
+        <div style="font-family: system-ui, sans-serif; min-width: 175px;">
+          <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: #10b981;">${restLabelHeading}</div>
+          <div style="font-size: 13px; font-weight: 800; color: #0f172a; margin-top: 2px;">${safeRestTitle}</div>
+          ${safeRestAddr ? `<div style="font-size: 11px; color: #475569; margin-top: 2px;">${safeRestAddr}</div>` : ''}
+        </div>
+      `)
+      .addTo(layer)
 
+    // Dacă platforma nu transmite adresa/GPS-ul clientului (ex. Bolt Food GDPR), afișăm DOAR pin-ul exact al restaurantului (fără trasee/pini inventați!)
+    if (!isMissingClientAddress) {
     // Dacă există ocolire semnificativă, desenăm și traseul optim de referință OSRM (albastru-cyan punctat)
     if (routeInfo.hasDetourOnMap && routeInfo.optimalRouteLatLngs?.length >= 2) {
       L.polyline(routeInfo.optimalRouteLatLngs, {
@@ -814,14 +786,15 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
       iconAnchor: [48, 30]
     })
     L.marker([routeInfo.courierPos.lat, routeInfo.courierPos.lng], { icon: courierIcon }).addTo(layer)
+    }
 
     // Facem fitBounds DOAR o singură dată la deschiderea comenzii (și o dată când sosește ruta OSRM), niciodată peste zoom-ul utilizatorului!
-    const fitKey = `${orderKey}_${Boolean(streetRoute)}`
+    const fitKey = `${orderKey}_${Boolean(streetRoute)}_${isMissingClientAddress}`
     if (lastFittedKeyRef.current !== fitKey) {
       lastFittedKeyRef.current = fitKey
       recenterMap(false)
     }
-  }, [orderKey, restCoords, routeInfo, courierPhase, language, streetRoute, leafletReady])
+  }, [orderKey, restCoords, routeInfo, courierPhase, language, streetRoute, leafletReady, isMissingClientAddress])
 
   const depLabel = language === 'ru' ? 'Выезд' : language === 'en' ? 'Departure' : 'Plecare'
   const estLabel = routeInfo.isDelivered
@@ -1106,24 +1079,39 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
           </div>
 
           <div className="absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full apple-glass-toolbar text-[10.5px] flex flex-wrap items-center gap-2.5">
-            {routeInfo.hasDetourOnMap && (
-              <span className="flex items-center gap-1 font-medium text-sky-600 dark:text-sky-400">
-                <span className="w-3.5 h-0 inline-block" style={{ borderTop: '2.5px dashed #0ea5e9' }}></span>
-                <span>{optLegend}</span>
+            {isMissingClientAddress ? (
+              <span className="flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-300">
+                <MapPin size={11} className="shrink-0" />
+                <span>
+                  {language === 'ru'
+                    ? 'GPS клиента не передаётся платформой (показан ресторан)'
+                    : language === 'en'
+                      ? 'Customer GPS withheld by platform (showing restaurant)'
+                      : 'GPS client netransmis de platformă (afișat restaurantul)'}
+                </span>
               </span>
+            ) : (
+              <>
+                {routeInfo.hasDetourOnMap && (
+                  <span className="flex items-center gap-1 font-medium text-sky-600 dark:text-sky-400">
+                    <span className="w-3.5 h-0 inline-block" style={{ borderTop: '2.5px dashed #0ea5e9' }}></span>
+                    <span>{optLegend}</span>
+                  </span>
+                )}
+                <span className={`flex items-center gap-1 font-medium ${
+                  routeInfo.auditStatus === 'suboptimal' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
+                }`}>
+                  <span className={`w-3.5 h-1 rounded-full inline-block ${
+                    routeInfo.auditStatus === 'suboptimal' ? 'bg-amber-500' : 'bg-emerald-500'
+                  }`}></span>
+                  <span>{doneLegend}</span>
+                </span>
+                <span className="flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
+                  <span className="w-3.5 h-0 inline-block" style={{ borderTop: '2.5px dashed #ef4444' }}></span>
+                  <span>{remLegend}</span>
+                </span>
+              </>
             )}
-            <span className={`flex items-center gap-1 font-medium ${
-              routeInfo.auditStatus === 'suboptimal' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
-            }`}>
-              <span className={`w-3.5 h-1 rounded-full inline-block ${
-                routeInfo.auditStatus === 'suboptimal' ? 'bg-amber-500' : 'bg-emerald-500'
-              }`}></span>
-              <span>{doneLegend}</span>
-            </span>
-            <span className="flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
-              <span className="w-3.5 h-0 inline-block" style={{ borderTop: '2.5px dashed #ef4444' }}></span>
-              <span>{remLegend}</span>
-            </span>
           </div>
         </div>
 
@@ -1142,7 +1130,11 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
 
           <span className="tabular-nums text-[10.5px] font-semibold text-[#047857] dark:text-[#10B981] bg-[#047857]/10 px-2 py-0.5 rounded-full inline-flex items-center gap-1 shrink-0">
             <Bike size={11} className="shrink-0" />
-            <span>{routeInfo.distanceKm} {kmWord} · ~{routeInfo.driveMin} {minWord}</span>
+            <span>
+              {isMissingClientAddress
+                ? (language === 'ru' ? 'Без GPS клиента' : language === 'en' ? 'No client GPS' : 'Fără GPS client')
+                : `${routeInfo.distanceKm} ${kmWord} · ~${routeInfo.driveMin} ${minWord}`}
+            </span>
           </span>
 
           <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1 shrink-0">

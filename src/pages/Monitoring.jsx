@@ -46,24 +46,15 @@ import RestaurantDetailsModal from '../components/RestaurantDetailsModal'
 import OrderDetailsModal from '../components/OrderDetailsModal'
 import { getApiUrl, fetchJsonDedup } from '../lib/api'
 import { getCanonicalCity, getCityDisplayName, getRestaurantWorkingHoursStatus } from '../lib/orderUtils'
+import { resolveExactKitchen } from '../../lib/restaurant-locations'
 import WebhookIntegrationModal from '../components/WebhookIntegrationModal'
 
 function AnimatedNumber({ value }) {
   return <span className="animate-in fade-in slide-in-from-bottom-2 duration-300">{value}</span>
 }
 
-function getKitchenZoneKey(name = '', city = '', address = '') {
-  const combined = `${name || ''} ${city || ''} ${address || ''}`.toUpperCase()
-  if (combined.includes('MURES') || combined.includes('MUREȘ')) return 'TARGU MURES'
-  if (combined.includes('BALOTESTI') || combined.includes('BALOTEȘTI')) return 'BALOTESTI'
-  if (combined.includes('CEAIKOVSKI') || combined.includes('BUCURESTI-04')) return 'BUC_CEAIKOVSKI'
-  if (combined.includes('CORA') || combined.includes('MANIU') || combined.includes('MILITARI') || combined.includes('BUCURESTI-03')) return 'BUC_CORA'
-  if (combined.includes('UNIRII') || combined.includes('HALELOR') || combined.includes('BUCURESTI-02')) return 'BUC_UNIRII'
-  if (combined.includes('TITAN') || combined.includes('DECEMBRIE 1918 33') || combined.includes('BUCURESTI-01')) return 'BUC_TITAN'
-  if (combined.includes('BERCENI')) return 'BUC_BERCENI'
-  if (combined.includes('IASI#2') || combined.includes('IASI-02') || combined.includes('VLADIMIRESCU') || combined.includes('VLADIMERESCU')) return 'IASI_2'
-  if (combined.includes('IASI#1') || combined.includes('IASI-01') || combined.includes('VOEVOZILOR') || combined.includes('VOIEVOZILOR')) return 'IASI_1'
-  return getCanonicalCity(city || name || '')
+function getKitchenZoneKey(name = '', city = '', address = '', brand = '') {
+  return resolveExactKitchen({ city: getCanonicalCity(city || name || ''), restaurantName: name, brandName: brand, address }).key
 }
 
 export default function Monitoring() {
@@ -1323,8 +1314,8 @@ export default function Monitoring() {
                         const info = getStatusInfo(check?.final_status, outside);
                         const ratingInfo = p !== 'iiko' ? getRestaurantRating(r.id, p) : null;
                         const validMissingProducts = getValidMissingProducts(check?.missing_products);
-                        const rKitchenKey = getKitchenZoneKey(r.name, r.city, r.address);
-                        const isSubHub = rKitchenKey.startsWith('BUC_') || rKitchenKey.startsWith('IASI_');
+                        const rKitchenKey = getKitchenZoneKey(r.name, r.city, r.address, r.brand);
+                        const isSubHub = rKitchenKey.startsWith('BUC_') || rKitchenKey.startsWith('IASI_') || rKitchenKey.endsWith('_VIVO') || rKitchenKey.endsWith('_CITYPARK') || rKitchenKey.endsWith('_NUFARULUI');
                         const rCityCanon = getCanonicalCity(r.city || r.name || '');
                         const zoneInfo = (p === 'glovo' || p === 'wolt')
                           ? (isSubHub ? deliveryZonesMap[`${rKitchenKey}_${p}`] : (deliveryZonesMap[`${rKitchenKey}_${p}`] || deliveryZonesMap[`${rCityCanon}_${p}`]))

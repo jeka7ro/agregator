@@ -14,6 +14,7 @@ import platformStoreMapStatic from '../../data/platform-store-map.json'
 import customersService from '../../workers/src/services/customers-service.js'
 import { usersService } from '../../workers/src/services/users-service.js'
 import { runFullLivePlatformScan, sendTelegramStopAlert, isRestaurantWorkingNow } from '../../lib/live-platform-checkers.js'
+import { resolveExactKitchen } from '../../lib/restaurant-locations.js'
 
 const fastWithTimeout = (promise, ms = 1400) => Promise.race([
   promise,
@@ -2386,15 +2387,27 @@ export default async (req, context) => {
           return m ? m[1] : null
         }
 
+        // Skip empty ghost webhook status rows (e.g. wh_* rows with 0 RON, no items, no creation timestamp)
+        const metaTimingsCheck = (o.items && Array.isArray(o.items) && o.items[0]?._order_meta?.timings) || {}
+        if (String(o.order_id || '').startsWith('wh_') && Number(o.total_amount || 0) <= 0 && (!Array.isArray(o.items) || o.items.length === 0) && !metaTimingsCheck.whenCreated) {
+          continue
+        }
+
         const tCreated = parseIikoTs(rawTimings.whenCreated)
+        const tPrinted = parseIikoTs(rawTimings.whenPrinted)
         const tCooked = parseIikoTs(rawTimings.whenCookingCompleted)
         const tSended = parseIikoTs(rawTimings.whenSended)
         const tDeliveredRaw = parseIikoTs(rawTimings.realDeliveredAt || rawTimings.whenDelivered || rawTimings.whenClosed)
         const hasRealIikoTimings = Boolean(tCreated && (tCooked || tSended || tDeliveredRaw || rawStatus))
 
+        // Pre-order guard: when a customer schedules an order hours in advance (whenPrinted > whenCreated + 15 min),
+        // measure actual kitchen cooking & total delivery lead time from when the kitchen ticket printed!
+        const isPreOrder = Boolean(tCreated && tPrinted && (tPrinted.getTime() - tCreated.getTime()) > 15 * 60000)
+        const cookStartTs = (isPreOrder && tPrinted && (!tCooked || tCooked >= tPrinted)) ? tPrinted : tCreated
+
         // Wolt Drive / partner couriers that only emit INFO_RECEIVED (no Delivered webhook):
         // Do NOT trust premature iiko POS check-close as customer delivery during the active delivery window (< 35m after handoff)
-        const handoffRefTs = tSended || tCooked || tCreated
+        const handoffRefTs = tSended || tCooked || cookStartTs
         const minSinceHandoff = handoffRefTs ? Math.max(0, Math.round((Date.now() - handoffRefTs.getTime()) / 60000)) : elapsedMin
         const isUnconfirmedLiveCourier = Boolean(
           !isInRestaurant &&
@@ -2405,10 +2418,10 @@ export default async (req, context) => {
         )
         const tDelivered = (rawTimings.isCourierActiveOnWay || rawTimings.isCourierWaitingAtRest || isUnconfirmedLiveCourier) ? null : tDeliveredRaw
 
-        const realCookMin = (tCreated && tCooked) ? Math.max(1, Math.round((tCooked - tCreated) / 60000)) : null
+        const realCookMin = (cookStartTs && tCooked) ? Math.max(1, Math.round((tCooked - cookStartTs) / 60000)) : null
         const realWaitMin = (tCooked && tSended) ? Math.max(0, Math.round((tSended - tCooked) / 60000)) : null
         const realDelivMin = (tSended && tDelivered) ? Math.max(0, Math.round((tDelivered - tSended) / 60000)) : null
-        const realTotalMin = (tCreated && tDelivered) ? Math.max(1, Math.round((tDelivered - tCreated) / 60000)) : null
+        const realTotalMin = (cookStartTs && tDelivered) ? Math.max(1, Math.round((tDelivered - cookStartTs) / 60000)) : null
         const isClosedAtHandoff = Boolean(
           !isInRestaurant &&
           !rawTimings.realDeliveredAt &&
@@ -2949,64 +2962,7 @@ export default async (req, context) => {
 
       const avg = (arr) => arr.length > 0 ? parseFloat((arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1)) : 0
 
-      // Delivery Zones & Radius Narrowing Analytics per Kitchen/Hub & Platform (straight-line aerial Haversine from real Syrve GPS coordinates)
-      const KITCHEN_HUB_COORDS = {
-        'TIMISOARA': { coords: [45.7366, 21.2415], normalKm: 5.0 },
-        'ORADEA': { coords: [47.0465, 21.9102], normalKm: 5.0 },
-        'BRASOV': { coords: [45.6408, 25.6182], normalKm: 5.0 },
-        'CLUJ-NAPOCA': { coords: [46.7712, 23.5849], normalKm: 4.2 },
-        'CONSTANTA': { coords: [44.1782, 28.6534], normalKm: 5.0 },
-        'IASI': { coords: [47.1628, 27.5585], normalKm: 5.0 },
-        'CRAIOVA': { coords: [44.3188, 23.8165], normalKm: 4.5 },
-        'GALATI': { coords: [45.4353, 28.0315], normalKm: 4.5 },
-        'SIBIU': { coords: [45.7785, 24.1702], normalKm: 4.5 },
-        'PLOIESTI': { coords: [44.9465, 26.0335], normalKm: 4.5 },
-        'PITESTI': { coords: [44.8522, 24.8785], normalKm: 4.5 },
-        'BACAU': { coords: [46.5785, 26.9165], normalKm: 4.5 },
-        'BRAILA': { coords: [45.2695, 27.9635], normalKm: 4.5 },
-        'TULCEA': { coords: [45.1787, 28.8051], normalKm: 4.0 },
-        'SUCEAVA': { coords: [47.6418, 26.2442], normalKm: 4.5 },
-        'BOTOSANI': { coords: [47.7422, 26.6495], normalKm: 4.5 },
-        'PIATRA NEAMT': { coords: [46.9312, 26.3745], normalKm: 4.5 },
-        'BALOTESTI': { coords: [44.6145, 26.0772], normalKm: 5.0 },
-        'BAIA MARE': { coords: [47.6533, 23.5795], normalKm: 4.5 },
-        'ARAD': { coords: [46.1866, 21.3123], normalKm: 4.5 },
-        'TARGU MURES': { coords: [46.5332, 24.5914], normalKm: 4.5 },
-        'BUCURESTI': { coords: [44.4278, 26.1032], normalKm: 5.0 }
-      }
-      const getKitchenZoneKeyAndCoords = (restName, cityCanon, metaConception = '', metaCity = '') => {
-        const combined = `${restName || ''} ${metaConception || ''} ${metaCity || ''}`.toUpperCase()
-        if (combined.includes('MURES') || combined.includes('MUREȘ')) {
-          return { key: 'TARGU MURES', coords: [46.5332, 24.5914], label: 'TARGU MURES', city: 'TARGU MURES', normalKm: 4.5 }
-        }
-        if (combined.includes('BALOTESTI') || combined.includes('BALOTEȘTI')) {
-          return { key: 'BALOTESTI', coords: [44.6145, 26.0772], label: 'BALOTESTI', city: 'BALOTESTI', normalKm: 5.0 }
-        }
-        if (combined.includes('CEAIKOVSKI') || combined.includes('BUCURESTI-04')) {
-          return { key: 'BUC_CEAIKOVSKI', coords: [44.4678, 26.1025], label: 'BUC CEAIKOVSKI', city: 'BUCURESTI', normalKm: 5.0 }
-        }
-        if (combined.includes('CORA') || combined.includes('MANIU') || combined.includes('MILITARI') || combined.includes('BUCURESTI-03')) {
-          return { key: 'BUC_CORA', coords: [44.4335, 26.0352], label: 'BUC CORA', city: 'BUCURESTI', normalKm: 5.0 }
-        }
-        if (combined.includes('UNIRII') || combined.includes('HALELOR') || combined.includes('BUCURESTI-02')) {
-          return { key: 'BUC_UNIRII', coords: [44.4278, 26.1032], label: 'BUC UNIRII', city: 'BUCURESTI', normalKm: 5.0 }
-        }
-        if (combined.includes('TITAN') || combined.includes('BUCURESTI-01') || combined.includes('DECEMBRIE 1918 33')) {
-          return { key: 'BUC_TITAN', coords: [44.4192, 26.1735], label: 'BUC TITAN', city: 'BUCURESTI', normalKm: 5.0 }
-        }
-        if (combined.includes('BERCENI')) {
-          return { key: 'BUC_BERCENI', coords: [44.3845, 26.1315], label: 'BUC BERCENI', city: 'BUCURESTI', normalKm: 5.0 }
-        }
-        if (combined.includes('IASI#2') || combined.includes('IASI-02') || combined.includes('VLADIMIRESCU') || combined.includes('VLADIMERESCU')) {
-          return { key: 'IASI_2', coords: [47.1552, 27.6068], label: 'IASI#2', city: 'IASI', normalKm: 5.0 }
-        }
-        if (combined.includes('IASI#1') || combined.includes('IASI-01') || combined.includes('VOEVOZILOR') || combined.includes('VOIEVOZILOR')) {
-          return { key: 'IASI_1', coords: [47.1628, 27.5585], label: 'IASI#1', city: 'IASI', normalKm: 5.0 }
-        }
-        const cfg = KITCHEN_HUB_COORDS[cityCanon]
-        if (!cfg) return null
-        return { key: cityCanon, coords: cfg.coords, label: cityCanon, city: cityCanon, normalKm: cfg.normalKm }
-      }
+      // Delivery Zones & Radius Narrowing Analytics per Kitchen/Hub & Platform (exact verified front-door GPS from lib/restaurant-locations.js)
       const calcAerialKm = (lat1, lon1, lat2, lon2) => {
         const R = 6371
         const dLat = (lat2 - lat1) * Math.PI / 180
@@ -3019,12 +2975,18 @@ export default async (req, context) => {
         const plat = eo.platform
         if (!['glovo', 'wolt'].includes(plat)) continue
         const cCanon = getCanonicalCity(eo.restaurant_city || eo.restaurant_name || '')
+        if (!cCanon) continue
         const ordMeta = (eo.items || [])[0]?._order_meta || {}
-        const hubInfo = getKitchenZoneKeyAndCoords(eo.restaurant_name, cCanon, ordMeta.conception, ordMeta.city)
+        const hubInfo = resolveExactKitchen({
+          city: cCanon,
+          restaurantName: eo.restaurant_name,
+          brandName: eo.brand_name,
+          conception: ordMeta.conception || ''
+        })
         if (!hubInfo) continue
         let dKm = null
         if (eo.customer?.lat && eo.customer?.lng) {
-          const rawKm = calcAerialKm(hubInfo.coords[0], hubInfo.coords[1], Number(eo.customer.lat), Number(eo.customer.lng))
+          const rawKm = calcAerialKm(hubInfo.lat, hubInfo.lng, Number(eo.customer.lat), Number(eo.customer.lng))
           if (rawKm > 0.1 && rawKm <= 10) dKm = Number(rawKm.toFixed(2))
         }
         if (dKm !== null) {
