@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react'
-import { X, Copy, Check, Utensils } from 'lucide-react'
+import { X, Copy, Check, Utensils, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { useTheme } from '../lib/ThemeContext'
 import { useLanguage } from '../lib/LanguageContext'
+import { useAuth } from '../lib/AuthContext'
 import BrandAvatar, { cleanRestaurantName } from './BrandAvatar'
 import OrderLiveRouteMap from './OrderLiveRouteMap'
 import OrderWeatherBadge from './OrderWeatherBadge'
-import { formatDisplayOrderNumber, parseDeliveryAddress, isSafeHttpUrl } from '../lib/orderUtils'
+import ProductDetailsSheet from './ProductDetailsSheet'
+import { formatDisplayOrderNumber, parseDeliveryAddress, isSafeHttpUrl, maskCustomerName, maskPhone, isPersonalCustomerName } from '../lib/orderUtils'
 import { getProductImage } from '../lib/productImages'
+import { resolveExactKitchen, isOrderAddressMissingOrPlaceholder } from '../../lib/restaurant-locations'
 
 function formatCleanDishName(rawName = '') {
   const str = String(rawName || '').trim()
@@ -20,8 +23,15 @@ function formatCleanDishName(rawName = '') {
 export default function OrderDetailsModal({ order, isOpen, onClose }) {
   const { isDark } = useTheme()
   const { t, language } = useLanguage()
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
   const [copied, setCopied] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState(null)
+  const [revealCustomerPii, setRevealCustomerPii] = useState(false)
+
+  useEffect(() => {
+    setRevealCustomerPii(false)
+  }, [order?.id, order?.order_id, isOpen])
 
   useEffect(() => {
     if (!isOpen) return
@@ -109,11 +119,20 @@ export default function OrderDetailsModal({ order, isOpen, onClose }) {
     pickupCode: language === 'ru' ? 'Код выдачи:' : language === 'en' ? 'Pickup code:' : 'Cod ridicare:',
     reviewTitle: language === 'ru' ? 'Отзыв клиента' : language === 'en' ? 'Customer Review' : 'Recenzie Client',
     clickForDetails: language === 'ru' ? 'Нажмите для просмотра фото, состава и описания' : language === 'en' ? 'Click for photo, description & ingredients' : 'Click pentru poză mare, ingrediente și detalii',
-    defaultDesc: language === 'ru'
-      ? 'Свежее блюдо, приготовленное по официальной рецептуре из каталога iiko Cloud.'
-      : language === 'en'
-        ? 'Fresh dish prepared according to the official recipe synced from iiko Cloud.'
-        : 'Preparat proaspăt conform rețetelor oficiale sincronizate din iiko Cloud.'
+    qtyLabel: language === 'ru' ? 'Количество:' : language === 'en' ? 'Quantity:' : 'Cantitate:',
+    compositionTitle: language === 'ru' ? 'Состав (iiko)' : language === 'en' ? 'Ingredients (iiko)' : 'Ingrediente (iiko)',
+    nutritionTitle: language === 'ru' ? 'Пищевая ценность' : language === 'en' ? 'Nutrition' : 'Valori nutriționale',
+    allergensTitle: language === 'ru' ? 'Аллергены' : language === 'en' ? 'Allergens' : 'Alergeni',
+    additivesTitle: language === 'ru' ? 'Добавки (E)' : language === 'en' ? 'Additives' : 'Aditivi (E-uri)',
+    modifiersTitle: language === 'ru' ? 'Выбранные модификаторы' : language === 'en' ? 'Selected modifiers' : 'Modificatori selectați',
+    noDescInIiko: language === 'ru' ? 'Состав не заполнен в карточке iiko.' : language === 'en' ? 'No composition entered in iiko.' : 'Ingredientele nu sunt completate în fișa iiko.',
+    loadingCatalog: language === 'ru' ? 'Загрузка состава из iiko...' : language === 'en' ? 'Loading recipe from iiko...' : 'Se încarcă rețeta din iiko...',
+    noImageLbl: language === 'ru' ? 'Нет фото в iiko' : language === 'en' ? 'No image in iiko' : 'Fără imagine în iiko',
+    perPortion: language === 'ru' ? 'на порцию' : language === 'en' ? 'per portion' : 'per porție',
+    per100g: language === 'ru' ? 'на 100г' : language === 'en' ? 'per 100g' : 'per 100g',
+    protLbl: language === 'ru' ? 'Белки' : language === 'en' ? 'Protein' : 'Proteine',
+    fatLbl: language === 'ru' ? 'Жиры' : language === 'en' ? 'Fat' : 'Grăsimi',
+    carbLbl: language === 'ru' ? 'Углеводы' : language === 'en' ? 'Carbs' : 'Carbohidrați'
   }
 
   const handleCopyIiko = () => {
@@ -315,12 +334,73 @@ export default function OrderDetailsModal({ order, isOpen, onClose }) {
               {/* CLIENT & CURIER (DACĂ EXISTĂ) */}
               {(customerInfo?.name || courierInfo?.name) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
-                  {customerInfo?.name && (
+                  {customerInfo?.name && (() => {
+                    const hasRealPhone = Boolean(customerInfo.phone && !String(customerInfo.phone).includes('00000000'))
+                    const hasMaskTarget = isPersonalCustomerName(customerInfo.name) || hasRealPhone
+                    const isRevealed = isAdmin && revealCustomerPii
+                    const shownName = isRevealed ? customerInfo.name : maskCustomerName(customerInfo.name)
+                    const shownPhone = customerInfo.phone ? (isRevealed ? customerInfo.phone : maskPhone(customerInfo.phone)) : ''
+                    return (
                     <div className="apple-inset-card p-3.5">
-                      <span className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">{lbl.client}</span>
-                      <div className="font-semibold text-[13.5px] text-slate-900 dark:text-white">{customerInfo.name}</div>
-                      {customerInfo.phone && <div className="tabular-nums text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">{customerInfo.phone}</div>}
-                      {customerInfo.address && (() => {
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">{lbl.client}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {isAdmin && hasMaskTarget ? (
+                            <button
+                              type="button"
+                              onClick={() => setRevealCustomerPii(prev => !prev)}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
+                                isRevealed
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                  : 'bg-black/[0.05] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                              }`}
+                              title={isRevealed
+                                ? (language === 'ru' ? 'Скрыть данные клиента (GDPR)' : language === 'en' ? 'Hide customer data (GDPR)' : 'Ascunde datele clientului (GDPR)')
+                                : (language === 'ru' ? 'Показать имя и телефон (только Админ)' : language === 'en' ? 'Reveal name & phone (Admin only)' : 'Afișează nume și telefon (doar Admin)')}
+                            >
+                              {isRevealed ? <EyeOff size={10.5} /> : <Eye size={10.5} />}
+                              <span>{isRevealed
+                                ? (language === 'ru' ? 'Скрыть' : language === 'en' ? 'Hide' : 'Ascunde')
+                                : (language === 'ru' ? 'Показать' : language === 'en' ? 'Reveal' : 'Afișează')}</span>
+                            </button>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-medium bg-black/[0.05] dark:bg-white/[0.08] text-slate-500 dark:text-slate-400"
+                              title={language === 'ru' ? 'Защищено GDPR (доступно только Админу)' : language === 'en' ? 'GDPR Protected (Admin only)' : 'Protejat GDPR (acces doar Admin)'}
+                            >
+                              <ShieldCheck size={9.5} /> GDPR
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="font-semibold text-[13.5px] text-slate-900 dark:text-white">{shownName}</div>
+                      {shownPhone && <div className="tabular-nums text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">{shownPhone}</div>}
+                      {(() => {
+                        const modalKitchen = resolveExactKitchen({
+                          city: order.restaurant_city || order.city,
+                          restaurantName: order.restaurant_name,
+                          brandName
+                        })
+                        const isHiddenAddr = hasDeliveryMap && isOrderAddressMissingOrPlaceholder({ ...order, customer: customerInfo || order.customer }, modalKitchen)
+                        const provLabel = String(channel || '').toLowerCase().includes('bolt')
+                          ? 'Bolt Food'
+                          : String(channel || '').toLowerCase().includes('glovo')
+                            ? 'Glovo'
+                            : String(channel || '').toLowerCase().includes('wolt')
+                              ? 'Wolt'
+                              : (language === 'ru' ? 'Этот провайдер' : language === 'en' ? 'This provider' : 'Acest provider')
+                        if (isHiddenAddr) {
+                          return (
+                            <div className="mt-1.5 text-[11.5px] font-medium text-amber-700 dark:text-amber-300">
+                              {language === 'ru'
+                                ? `${provLabel} не предоставляет адрес клиента (GDPR)`
+                                : language === 'en'
+                                  ? `${provLabel} does not provide customer address (GDPR)`
+                                  : `${provLabel} nu oferă adresa clientului (GDPR)`}
+                            </div>
+                          )
+                        }
+                        if (!customerInfo.address) return null
                         const parsedModalAddr = parseDeliveryAddress(customerInfo.address, language)
                         return (
                           <div className="mt-1.5 space-y-1.5">
@@ -349,7 +429,8 @@ export default function OrderDetailsModal({ order, isOpen, onClose }) {
                         )
                       })()}
                     </div>
-                  )}
+                    )
+                  })()}
                   {courierInfo?.name && (
                     <div className="apple-inset-card p-3.5">
                       <span className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">{lbl.courier}</span>
@@ -450,6 +531,14 @@ export default function OrderDetailsModal({ order, isOpen, onClose }) {
                 <OrderLiveRouteMap
                   order={{
                     ...order,
+                    stage: order.stage || (deliveredTime ? 'delivered' : (sendedTime ? 'on_way' : undefined)),
+                    timings: {
+                      ...timings,
+                      created_time: createdTime || timings.created_time,
+                      cooking_completed_time: cookedTime || timings.cooking_completed_time,
+                      sended_time: sendedTime || timings.sended_time,
+                      delivered_time: deliveredTime || timings.delivered_time
+                    },
                     customer: customerInfo || order.customer,
                     courier: courierInfo || order.courier
                   }}
@@ -463,118 +552,13 @@ export default function OrderDetailsModal({ order, isOpen, onClose }) {
         </div>
       </div>
 
-      {/* 2. PRODUCT DETAILS & INGREDIENTS SHEET */}
-      {selectedProduct && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setSelectedProduct(null)}
-          onKeyDown={(e) => { if (e.key === 'Escape') setSelectedProduct(null) }}
-          tabIndex={-1}
-          className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 apple-sheet-backdrop animate-in fade-in duration-150"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="apple-sheet w-full max-w-2xl flex flex-col max-h-[88vh] overflow-hidden"
-          >
-            {/* PRODUCT HEADER */}
-            <div className="apple-sheet-header px-5 py-3.5 flex items-center justify-between gap-3">
-              <h3 className="text-[16px] font-semibold text-slate-900 dark:text-white tracking-tight truncate">
-                {selectedProduct.name || selectedProduct.product_name || t('webhooks.product_details', 'Detalii Produs')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSelectedProduct(null)}
-                aria-label="Close"
-                className="apple-sheet-close"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            {/* PRODUCT BODY: IMAGE ON LEFT, DESCRIPTION & INGREDIENTS ON RIGHT */}
-            <div className="p-5 overflow-y-auto flex-1 custom-scrollbar">
-              <div className="flex flex-col md:flex-row gap-5">
-                
-                {/* LEFT: PRODUCT IMAGE (DIRECT DIN IIKO / SYRVE) */}
-                <div className="md:w-5/12 shrink-0">
-                  {(() => {
-                    const bigImg = getProductImage(
-                      selectedProduct.rawName || selectedProduct.name || selectedProduct.product_name,
-                      brandName,
-                      selectedProduct.image || selectedProduct.imageUrl || selectedProduct.imageLinks?.[0]
-                    )
-                    return (
-                      <>
-                        <img
-                          src={bigImg}
-                          alt={selectedProduct.name}
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none'
-                            if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'flex'
-                          }}
-                          className="w-full aspect-square object-cover rounded-[16px] border border-black/[0.08] dark:border-white/10"
-                        />
-                        <div className="w-full aspect-square rounded-[16px] apple-inset-card flex-col items-center justify-center text-slate-400 gap-2.5 hidden">
-                          <Utensils size={42} className="opacity-40" />
-                          <span className="text-xs font-medium text-slate-400">{t('webhooks.no_image', 'Fără imagine în iiko')}</span>
-                        </div>
-                      </>
-                    )
-                  })()}
-                </div>
-
-                {/* RIGHT: DESCRIPTION & INGREDIENTS FROM IIKO */}
-                <div className="md:w-7/12 flex flex-col justify-between gap-4 text-[13px]">
-                  <div className="space-y-3">
-                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                      {selectedProduct.description || lbl.defaultDesc}
-                    </p>
-
-                    {selectedProduct.ingredients && (
-                      <div className="apple-inset-card p-3.5">
-                        <h5 className="font-semibold text-slate-900 dark:text-white mb-1 text-[12px]">
-                          {t('webhooks.ingredients_allergens', 'Ingrediente și alergeni')}
-                        </h5>
-                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-[12px]">
-                          {selectedProduct.ingredients}
-                        </p>
-                      </div>
-                    )}
-
-                    {selectedProduct.modifiers && selectedProduct.modifiers.length > 0 && (
-                      <div className="apple-inset-card p-3.5">
-                        <h5 className="font-semibold text-slate-900 dark:text-white mb-1.5 text-[12px]">
-                          {t('webhooks.selected_modifiers', 'Modificatori selectați')}
-                        </h5>
-                        <div className="flex flex-wrap gap-1.5">
-                          {selectedProduct.modifiers.map((m, i) => (
-                            <span key={i} className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#047857]/12 text-[#047857] dark:text-[#10B981]">
-                              {m}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* PRICE & QUANTITY */}
-                  <div className="pt-3 border-t border-black/[0.07] dark:border-white/[0.08] flex items-center justify-between">
-                    <span className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
-                      {t('webhooks.qty_lbl', 'Cantitate:')} <strong className="text-slate-900 dark:text-white tabular-nums">{selectedProduct.quantity || selectedProduct.amount || 1}×</strong>
-                    </span>
-                    <span className="text-[20px] font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
-                      {parseFloat(selectedProduct.totalPrice || selectedProduct.sum || selectedProduct.price || 0).toFixed(2)} {currencyLabel}
-                    </span>
-                  </div>
-                </div>
-
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 2. PRODUCT DETAILS & INGREDIENTS SHEET (LIVE DIN SYRVE/IIKO) */}
+      <ProductDetailsSheet
+        product={selectedProduct}
+        brandName={brandName}
+        currencyLabel={currencyLabel}
+        onClose={() => setSelectedProduct(null)}
+      />
     </>
   )
 }

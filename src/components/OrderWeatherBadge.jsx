@@ -71,24 +71,24 @@ function computeOrderTrafficContext(order, peerOrders, city, restaurantName, tim
       cityPeers.push({ pMs, pYmd, dMin, wMin, validDeliv, validWait })
     }
 
-    const baseDeliv = cityAllDeliv.length >= 6 ? medianOf(cityAllDeliv) : 16
-    const baseWait = cityAllWait.length >= 6 ? medianOf(cityAllWait) : 8
+    const baseDeliv = cityAllDeliv.length >= 6 ? medianOf(cityAllDeliv) : null
+    const baseWait = cityAllWait.length >= 6 ? medianOf(cityAllWait) : null
 
     const evaluateSubset = (subset, windowTag) => {
       const delivs = subset.filter(x => x.validDeliv).map(x => x.dMin)
       const waits = subset.filter(x => x.validWait).map(x => x.wMin)
-      if (delivs.length === 0 && waits.length === 0) return null
+      if (delivs.length < 3 && waits.length < 3) return null
 
-      const medDeliv = delivs.length > 0 ? medianOf(delivs) : null
-      const medWait = waits.length > 0 ? medianOf(waits) : null
-      const delivDeltaPct = (medDeliv !== null && baseDeliv > 0)
+      const medDeliv = delivs.length >= 3 ? medianOf(delivs) : null
+      const medWait = waits.length >= 3 ? medianOf(waits) : null
+      const delivDeltaPct = (medDeliv !== null && baseDeliv !== null && baseDeliv > 0)
         ? Math.round(((medDeliv - baseDeliv) / baseDeliv) * 100)
         : null
 
       let level = 'light'
       if (
         (medDeliv !== null && (medDeliv >= 26 || (delivDeltaPct !== null && delivDeltaPct >= 35))) ||
-        (medWait !== null && (medWait >= 16 || (baseWait > 0 && medWait >= baseWait * 1.55 && medWait >= 12)))
+        (medWait !== null && (medWait >= 16 || (baseWait !== null && baseWait > 0 && medWait >= baseWait * 1.55 && medWait >= 12)))
       ) {
         level = 'heavy'
       } else if (
@@ -106,7 +106,7 @@ function computeOrderTrafficContext(order, peerOrders, city, restaurantName, tim
         baseDeliv,
         delivDeltaPct,
         medWait,
-        sampleCount: subset.length
+        sampleCount: Math.max(delivs.length, waits.length)
       }
     }
 

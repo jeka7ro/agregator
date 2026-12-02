@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react'
-import { X, Clock, ExternalLink, AlertTriangle, ShieldCheck, ShoppingBag, Database, Send, CheckCircle2, Loader2, Calendar, Flame, UtensilsCrossed } from 'lucide-react'
+import React, { useState, useEffect, useCallback } from 'react'
+import { X, Clock, ExternalLink, AlertTriangle, ShieldCheck, ShoppingBag, Database, Send, CheckCircle2, Loader2, Calendar, Flame, RefreshCw, History } from 'lucide-react'
 import { useTheme } from '../lib/ThemeContext'
 import { useLanguage } from '../lib/LanguageContext'
 import BrandAvatar, { cleanRestaurantName } from './BrandAvatar'
@@ -7,16 +7,37 @@ import PlatformLogo from './PlatformLogo'
 import { getApiUrl } from '../lib/api'
 import { supabase } from '../lib/supabaseClient'
 
-export default function RestaurantDetailsModal({ restaurant, isOpen = true, onClose }) {
+export default function RestaurantDetailsModal({ restaurant, isOpen = true, initialTab = 'overview', onClose }) {
   const { isDark } = useTheme()
   const { t, language } = useLanguage()
 
-  const [activeTab, setActiveTab] = useState('overview')
+  const [activeTab, setActiveTab] = useState(initialTab || 'overview')
   const [stops, setStops] = useState([])
-  const [stoppedProducts, setStoppedProducts] = useState([])
   const [loadingStops, setLoadingStops] = useState(false)
   const [kitchenStatus, setKitchenStatus] = useState(null)
   const [loadingKitchen, setLoadingKitchen] = useState(false)
+
+  // Live Menu Audit (Glovo + Wolt vs iiko) & Product History
+  const [menuAudit, setMenuAudit] = useState(null)
+  const [loadingMenu, setLoadingMenu] = useState(false)
+  const [refreshingMenu, setRefreshingMenu] = useState(false)
+  const [menuSubTab, setMenuSubTab] = useState('glovo')
+
+  const fetchMenuAudit = useCallback(async (restId, forceRefresh = false) => {
+    if (!restId) return
+    if (forceRefresh) setRefreshingMenu(true)
+    else setLoadingMenu(true)
+    try {
+      const qs = forceRefresh ? `&refresh=1&_t=${Date.now()}` : ''
+      const res = await fetch(getApiUrl(`/api/monitoring/menu-audit?restaurantId=${encodeURIComponent(restId)}${qs}`))
+      const data = await res.json()
+      if (data?.success) setMenuAudit(data)
+    } catch (_) { }
+    finally {
+      setLoadingMenu(false)
+      setRefreshingMenu(false)
+    }
+  }, [])
 
   useEffect(() => {
     if (!isOpen || !restaurant) return
@@ -28,7 +49,9 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
   useEffect(() => {
     if (!isOpen || !restaurant?.id) return
 
-    setActiveTab('overview')
+    setActiveTab(initialTab || 'overview')
+    setMenuAudit(null)
+    setMenuSubTab('glovo')
 
     // Fetch stops: try API first, fallback to Supabase direct query
     setLoadingStops(true)
@@ -58,18 +81,6 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
       })
       .finally(() => setLoadingStops(false))
 
-    // Fetch stopped products from iiko / discrepancies
-    fetch(getApiUrl(`/api/own-brands/stopped-products?restaurantId=${restaurant.id}`))
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && data.products) {
-          setStoppedProducts(data.products)
-        } else {
-          setStoppedProducts([])
-        }
-      })
-      .catch(() => setStoppedProducts([]))
-
     // Fetch kitchen activity status (live orders from iiko in the last 30 mins)
     setLoadingKitchen(true)
     fetch(getApiUrl(`/api/kitchen-status?restaurantId=${restaurant.id}&minutes=30`))
@@ -83,9 +94,25 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
       })
       .catch(() => setKitchenStatus(null))
       .finally(() => setLoadingKitchen(false))
-  }, [isOpen, restaurant?.id])
+
+    if (initialTab === 'menu') {
+      fetchMenuAudit(restaurant.id, false)
+    }
+  }, [isOpen, restaurant?.id, initialTab, fetchMenuAudit])
+
+  // Lazy-load live menu audit when user switches to Menu tab
+  useEffect(() => {
+    if (isOpen && activeTab === 'menu' && restaurant?.id && !menuAudit && !loadingMenu) {
+      fetchMenuAudit(restaurant.id, false)
+    }
+  }, [isOpen, activeTab, restaurant?.id, menuAudit, loadingMenu, fetchMenuAudit])
 
   if (!isOpen || !restaurant) return null
+
+  const glovoMissingCount = menuAudit?.platforms?.glovo?.missing_on_platform?.length || 0
+  const woltMissingCount = menuAudit?.platforms?.wolt?.missing_on_platform?.length || 0
+  const iikoStopCount = menuAudit?.iiko?.stop_list_count || 0
+  const totalMenuIssues = glovoMissingCount + woltMissingCount + iikoStopCount
 
   const cleanedName = cleanRestaurantName(restaurant.name)
   const workingHours = restaurant.working_hours || {}
@@ -182,10 +209,10 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
               className={`apple-segment ${activeTab === 'menu' ? 'apple-segment-active' : ''}`}
             >
               <ShoppingBag size={13} />
-              <span>{t('details_modal.tab_menu')}</span>
-              {stoppedProducts.length > 0 && (
+              <span>{language === 'ru' ? 'Меню vs iiko' : language === 'en' ? 'Menu vs iiko' : 'Meniu vs iiko'}</span>
+              {totalMenuIssues > 0 && (
                 <span className="px-1.5 rounded-full text-[10px] font-semibold tabular-nums bg-rose-500/15 text-rose-600 dark:text-rose-400">
-                  {stoppedProducts.length}
+                  {totalMenuIssues}
                 </span>
               )}
             </button>
@@ -222,7 +249,9 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5">
                     <span className={`w-1.5 h-1.5 rounded-full ${notificationsActive ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
-                    {notificationsActive ? 'Alerte Active' : 'Dezactivat'}
+                    {notificationsActive
+                      ? (language === 'ru' ? 'Уведомления активны' : language === 'en' ? 'Alerts Active' : 'Alerte Active')
+                      : (language === 'ru' ? 'Отключено' : language === 'en' ? 'Disabled' : 'Dezactivat')}
                   </div>
                 </div>
 
@@ -234,7 +263,7 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
                     {restaurant.revenue_per_hour || 100} RON / h
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Calcul downtime financiar
+                    {language === 'ru' ? 'Расчёт потерь простоя' : language === 'en' ? 'Downtime loss basis' : 'Calcul downtime financiar'}
                   </div>
                 </div>
               </div>
@@ -249,7 +278,11 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
                   <div className="flex items-center gap-2">
                     <Flame size={15} className={kitchenStatus?.kitchen_busy ? 'text-amber-500' : 'text-slate-400'} />
                     <span className="text-[12.5px] font-semibold">
-                      Diagnostic activitate bucătărie (ultimele 30 min)
+                      {language === 'ru'
+                        ? 'Активность кухни (последние 30 мин)'
+                        : language === 'en'
+                          ? 'Kitchen activity diagnostic (last 30 min)'
+                          : 'Diagnostic activitate bucătărie (ultimele 30 min)'}
                     </span>
                   </div>
                   <span className={`text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full ${
@@ -257,19 +290,35 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
                       ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
                       : 'bg-black/[0.06] dark:bg-white/10 text-slate-600 dark:text-slate-300'
                   }`}>
-                    {loadingKitchen ? 'Verificare...' : kitchenStatus?.kitchen_busy ? 'Bucătărie activă' : 'Fără comenzi recente'}
+                    {loadingKitchen
+                      ? (language === 'ru' ? 'Проверка...' : language === 'en' ? 'Checking...' : 'Verificare...')
+                      : kitchenStatus?.kitchen_busy
+                        ? (language === 'ru' ? 'Кухня активна' : language === 'en' ? 'Kitchen active' : 'Bucătărie activă')
+                        : (language === 'ru' ? 'Нет недавних заказов' : language === 'en' ? 'No recent orders' : 'Fără comenzi recente')}
                   </span>
                 </div>
                 <div className="text-[12px]">
                   {loadingKitchen ? (
-                    <span className="text-slate-400">Se interoghează starea comenzilor live iiko...</span>
+                    <span className="text-slate-400">
+                      {language === 'ru' ? 'Запрашиваем статус заказов iiko...' : language === 'en' ? 'Querying live iiko orders...' : 'Se interoghează starea comenzilor live iiko...'}
+                    </span>
                   ) : kitchenStatus?.kitchen_busy ? (
                     <span>
-                      S-au recepționat <strong>{kitchenStatus.total_orders_count} comenzi</strong> recent ({kitchenStatus.restaurant_orders_count} restaurant / casă, {kitchenStatus.delivery_orders_count} livrări). Bucătăria gătește comenzi fizice.
+                      {language === 'ru' ? (
+                        <>Получено <strong>{kitchenStatus.total_orders_count} заказов</strong> ({kitchenStatus.restaurant_orders_count} зал / касса, {kitchenStatus.delivery_orders_count} доставка). Кухня активно готовит.</>
+                      ) : language === 'en' ? (
+                        <>Received <strong>{kitchenStatus.total_orders_count} recent orders</strong> ({kitchenStatus.restaurant_orders_count} dine-in / POS, {kitchenStatus.delivery_orders_count} delivery). Kitchen is actively cooking.</>
+                      ) : (
+                        <>S-au recepționat <strong>{kitchenStatus.total_orders_count} comenzi</strong> recent ({kitchenStatus.restaurant_orders_count} restaurant / casă, {kitchenStatus.delivery_orders_count} livrări). Bucătăria gătește comenzi fizice.</>
+                      )}
                     </span>
                   ) : (
                     <span className="text-slate-500 dark:text-slate-400">
-                      Nicio comandă nouă recepționată în ultimele 30 de minute (iiko Cloud Webhook pregătit).
+                      {language === 'ru'
+                        ? 'Нет новых заказов за последние 30 минут (iiko Cloud Webhook активен).'
+                        : language === 'en'
+                          ? 'No new orders received in the last 30 minutes (iiko Cloud Webhook ready).'
+                          : 'Nicio comandă nouă recepționată în ultimele 30 de minute (iiko Cloud Webhook pregătit).'}
                     </span>
                   )}
                 </div>
@@ -303,7 +352,9 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
                             <ExternalLink size={10} />
                           </a>
                         ) : (
-                          <span className="text-[11px] text-slate-400">Lipsă</span>
+                          <span className="text-[11px] text-slate-400">
+                            {language === 'ru' ? 'Нет' : language === 'en' ? 'Missing' : 'Lipsă'}
+                          </span>
                         )}
                       </div>
                     )
@@ -326,7 +377,7 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
                     </div>
                   </div>
                   <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                    <ShieldCheck size={14} /> Sincronizat
+                    <ShieldCheck size={14} /> {language === 'ru' ? 'Синхронизирован' : language === 'en' ? 'Synced' : 'Sincronizat'}
                   </span>
                 </div>
               )}
@@ -352,11 +403,11 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
                       isDark ? 'bg-slate-800/60 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'
                     }`}>
                       <tr>
-                        <th className="px-4 py-3">Platformă</th>
-                        <th className="px-4 py-3">De la</th>
-                        <th className="px-4 py-3">Până la</th>
-                        <th className="px-4 py-3">Durată</th>
-                        <th className="px-4 py-3 text-right">Pierdere</th>
+                        <th className="px-4 py-3">{language === 'ru' ? 'Платформа' : language === 'en' ? 'Platform' : 'Platformă'}</th>
+                        <th className="px-4 py-3">{language === 'ru' ? 'Начало' : language === 'en' ? 'From' : 'De la'}</th>
+                        <th className="px-4 py-3">{language === 'ru' ? 'Окончание' : language === 'en' ? 'Until' : 'Până la'}</th>
+                        <th className="px-4 py-3">{language === 'ru' ? 'Длительность' : language === 'en' ? 'Duration' : 'Durată'}</th>
+                        <th className="px-4 py-3 text-right">{language === 'ru' ? 'Потери' : language === 'en' ? 'Est. Loss' : 'Pierdere'}</th>
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
@@ -368,20 +419,20 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
                               <PlatformLogo platform={s.platform} size={16} />
                               <span className="capitalize">{s.platform}</span>
                             </td>
-                            <td className="px-4 py-3">{formatDateTime(s.stopped_at)}</td>
-                            <td className="px-4 py-3">
+                            <td className="px-4 py-3 tabular-nums">{formatDateTime(s.stopped_at)}</td>
+                            <td className="px-4 py-3 tabular-nums">
                               {isLive ? (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400">
-                                  Activ
+                                  {language === 'ru' ? 'Активен' : language === 'en' ? 'Active' : 'Activ'}
                                 </span>
                               ) : (
                                 formatDateTime(s.resumed_at)
                               )}
                             </td>
-                            <td className="px-4 py-3 font-semibold">
-                              {s.duration_minutes ? `${s.duration_minutes} min` : '—'}
+                            <td className="px-4 py-3 font-semibold tabular-nums">
+                              {s.duration_minutes ? `${s.duration_minutes} ${language === 'ru' ? 'мин' : 'min'}` : '—'}
                             </td>
-                            <td className="px-4 py-3 text-right font-bold text-rose-600 dark:text-rose-400">
+                            <td className="px-4 py-3 text-right font-bold tabular-nums text-rose-600 dark:text-rose-400">
                               {s.estimated_loss_amount ? `${s.estimated_loss_amount} RON` : '—'}
                             </td>
                           </tr>
@@ -394,43 +445,350 @@ export default function RestaurantDetailsModal({ restaurant, isOpen = true, onCl
             </div>
           )}
 
-          {/* TAB 3: MENU / STOP LIST */}
+          {/* TAB 3: LIVE MENU AUDIT (GLOVO + WOLT vs IIKO) & PRODUCT HISTORY */}
           {activeTab === 'menu' && (
-            <div>
-              {stoppedProducts.length === 0 ? (
-                <div className="py-12 text-center text-slate-500 dark:text-slate-400 text-xs font-medium">
-                  {t('details_modal.no_stopped_products')}
+            <div className="space-y-4">
+              {/* Top Action Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="text-[12px] text-slate-600 dark:text-slate-300">
+                  {menuAudit?.checked_at ? (
+                    <span className="tabular-nums">
+                      {language === 'ru' ? 'Последняя сверка:' : language === 'en' ? 'Last audit:' : 'Ultima verificare:'}{' '}
+                      <strong className="text-slate-900 dark:text-white">{formatDateTime(menuAudit.checked_at)}</strong>
+                      {menuAudit?.iiko?.root_group && (
+                        <span className="ml-2 text-[11px] text-slate-500 dark:text-slate-400">
+                          (iiko: {menuAudit.iiko.root_group})
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <span>
+                      {language === 'ru'
+                        ? 'Сверка меню Glovo и Wolt с активным каталогом iiko'
+                        : language === 'en'
+                          ? 'Live menu comparison of Glovo & Wolt against active iiko catalog'
+                          : 'Comparație live a meniului Glovo și Wolt față de catalogul activ iiko'}
+                    </span>
+                  )}
                 </div>
-              ) : (
-                <div className="rounded-2xl border overflow-hidden">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead className={`border-b text-[10px] font-bold uppercase tracking-wider ${
-                      isDark ? 'bg-slate-800/60 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'
-                    }`}>
-                      <tr>
-                        <th className="px-4 py-3">{t('details_modal.product_name')}</th>
-                        <th className="px-4 py-3">{t('details_modal.category')}</th>
-                        <th className="px-4 py-3">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
-                      {stoppedProducts.map((p, idx) => (
-                        <tr key={idx} className={isDark ? 'hover:bg-slate-800/30' : 'hover:bg-slate-50/50'}>
-                          <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">
-                            {typeof p === 'string' ? p : (p.name || 'Produs')}
-                          </td>
-                          <td className="px-4 py-3 text-slate-500 dark:text-slate-400">
-                            {p.category || 'Meniu Principal'}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400">
-                              Stop-List
+                <button
+                  type="button"
+                  disabled={loadingMenu || refreshingMenu}
+                  onClick={() => fetchMenuAudit(restaurant.id, true)}
+                  className="apple-btn-sm text-[#047857] dark:text-[#10B981] disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw size={12} className={(loadingMenu || refreshingMenu) ? 'animate-spin' : ''} />
+                  <span>
+                    {refreshingMenu
+                      ? (language === 'ru' ? 'Сканирование...' : language === 'en' ? 'Scanning...' : 'Se scanează...')
+                      : (language === 'ru' ? 'Проверить сейчас' : language === 'en' ? 'Compare live now' : 'Compară live acum')}
+                  </span>
+                </button>
+              </div>
+
+              {loadingMenu && !menuAudit ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400 text-xs">
+                  <Loader2 className="animate-spin text-[#047857] dark:text-[#10B981]" size={26} />
+                  <span>
+                    {language === 'ru'
+                      ? 'Загружаем живые меню iiko, Glovo и Wolt...'
+                      : language === 'en'
+                        ? 'Fetching live iiko, Glovo & Wolt menus...'
+                        : 'Se încarcă meniurile live iiko, Glovo și Wolt...'}
+                  </span>
+                </div>
+              ) : menuAudit ? (
+                <>
+                  {/* 3 Summary KPI Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="apple-inset-card p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                          <PlatformLogo platform="iiko" size={14} /> iiko (POS)
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold tabular-nums ${
+                          iikoStopCount > 0 ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400' : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
+                        }`}>
+                          {iikoStopCount} stop
+                        </span>
+                      </div>
+                      <div className="text-[17px] font-semibold text-slate-900 dark:text-white tabular-nums mt-1">
+                        {menuAudit.iiko?.total_dishes ?? 0} <span className="text-[11.5px] font-normal text-slate-500">{language === 'ru' ? 'блюд' : language === 'en' ? 'items' : 'produse'}</span>
+                      </div>
+                    </div>
+
+                    {['glovo', 'wolt'].map(plat => {
+                      const pData = menuAudit.platforms?.[plat]
+                      const miss = pData?.missing_on_platform?.length || 0
+                      const desync = pData?.iiko_stop_desync?.length || 0
+                      return (
+                        <div key={plat} className="apple-inset-card p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5 capitalize">
+                              <PlatformLogo platform={plat} size={14} /> {plat}
                             </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                            {pData?.ok ? (
+                              <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold tabular-nums ${
+                                (miss > 0 || desync > 0)
+                                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                                  : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
+                              }`}>
+                                {miss === 0 && desync === 0 ? '100% OK' : `${miss} ${language === 'ru' ? 'нет' : language === 'en' ? 'missing' : 'lipsă'}`}
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-500/12 text-slate-500 dark:text-slate-400">
+                                N/A
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[17px] font-semibold text-slate-900 dark:text-white tabular-nums mt-1">
+                            {pData?.ok ? (
+                              <>
+                                {pData.total_live}{' '}
+                                <span className="text-[11.5px] font-normal text-slate-500">
+                                  ({pData.coverage_pct}% vs iiko)
+                                </span>
+                              </>
+                            ) : pData?.platform_items_total > 0 ? (
+                              <>
+                                {pData.platform_items_total}{' '}
+                                <span className="text-[11.5px] font-normal text-slate-500">live</span>
+                              </>
+                            ) : '—'}
+                          </div>
+                          {!pData?.ok && pData?.error && (
+                            <div className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
+                              {pData.error}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  {/* Sub-tabs: Glovo / Wolt / iiko Stop-List / Istoric Produse */}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[
+                      { id: 'glovo', label: 'Glovo vs iiko', count: glovoMissingCount },
+                      { id: 'wolt', label: 'Wolt vs iiko', count: woltMissingCount },
+                      { id: 'iiko_stop', label: 'Stop-List iiko', count: iikoStopCount },
+                      { id: 'history', label: language === 'ru' ? 'История блюд' : language === 'en' ? 'Product History' : 'Istoric Produse', count: menuAudit.history?.length || 0 }
+                    ].map(st => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setMenuSubTab(st.id)}
+                        className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold border transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                          menuSubTab === st.id
+                            ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white'
+                            : 'bg-transparent text-slate-600 dark:text-slate-300 border-black/[0.08] dark:border-white/[0.1] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        {st.id === 'history' && <History size={12} />}
+                        <span>{st.label}</span>
+                        {st.count > 0 && (
+                          <span className={`px-1.5 rounded-full text-[10px] tabular-nums ${
+                            menuSubTab === st.id
+                              ? 'bg-white/20 text-current dark:bg-black/15'
+                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                          }`}>
+                            {st.count}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Sub-tab content: Glovo or Wolt diff */}
+                  {(menuSubTab === 'glovo' || menuSubTab === 'wolt') && (() => {
+                    const pData = menuAudit.platforms?.[menuSubTab]
+                    if (!pData?.ok) {
+                      return (
+                        <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                          {pData?.error || (language === 'ru' ? 'Платформа недоступна' : 'Platformă indisponibilă')}
+                        </div>
+                      )
+                    }
+                    const missing = pData.missing_on_platform || []
+                    const missingCats = pData.missing_categories || []
+                    const desyncs = pData.iiko_stop_desync || []
+                    return (
+                      <div className="space-y-3">
+                        {missingCats.length > 0 && (
+                          <div className="p-3 rounded-xl border bg-rose-500/10 border-rose-500/25 text-xs text-rose-700 dark:text-rose-300">
+                            <strong className="font-semibold">
+                              {language === 'ru' ? 'Целые категории отсутствуют:' : language === 'en' ? 'Entire categories missing:' : 'Categorii întregi lipsă:'}
+                            </strong>{' '}
+                            {missingCats.map(c => `${c.category} (${c.iiko_items_count})`).join(', ')}
+                          </div>
+                        )}
+
+                        {desyncs.length > 0 && (
+                          <div className="p-3 rounded-xl border bg-amber-500/10 border-amber-500/25 text-xs text-amber-800 dark:text-amber-300">
+                            <strong className="font-semibold">
+                              {language === 'ru' ? 'На стопе в iiko, но ещё продаётся на платформе:' : language === 'en' ? 'Stopped in iiko, still selling on platform:' : 'Oprite în iiko, dar încă active la vânzare:'}
+                            </strong>{' '}
+                            {desyncs.map(d => d.name).join(', ')}
+                          </div>
+                        )}
+
+                        {missing.length === 0 ? (
+                          <div className="py-10 text-center text-xs font-medium text-emerald-700 dark:text-emerald-400 flex flex-col items-center gap-1.5">
+                            <CheckCircle2 size={22} />
+                            <span>
+                              {language === 'ru'
+                                ? `Все активные блюда из iiko присутствуют на ${menuSubTab.toUpperCase()} (100%)`
+                                : language === 'en'
+                                  ? `All active iiko dishes are live on ${menuSubTab.toUpperCase()} (100%)`
+                                  : `Toate produsele active din iiko sunt prezente pe ${menuSubTab.toUpperCase()} (100%)`}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] overflow-x-auto">
+                            <table className="w-full text-left text-xs border-collapse">
+                              <thead className={`border-b text-[10.5px] font-semibold uppercase tracking-wider ${
+                                isDark ? 'bg-white/[0.03] border-white/[0.08] text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'
+                              }`}>
+                                <tr>
+                                  <th className="px-4 py-2.5">{t('details_modal.product_name')}</th>
+                                  <th className="px-4 py-2.5">{t('details_modal.category')}</th>
+                                  <th className="px-4 py-2.5 text-right">{language === 'ru' ? 'Цена iiko' : language === 'en' ? 'iiko Price' : 'Preț iiko'}</th>
+                                  <th className="px-4 py-2.5 text-right">Status</th>
+                                </tr>
+                              </thead>
+                              <tbody className={`divide-y ${isDark ? 'divide-white/[0.06]' : 'divide-slate-100'}`}>
+                                {missing.map((item, idx) => (
+                                  <tr key={idx} className={isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50/60'}>
+                                    <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white">{item.name}</td>
+                                    <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{item.category}</td>
+                                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                                      {item.iiko_price ? `${item.iiko_price} RON` : '—'}
+                                    </td>
+                                    <td className="px-4 py-2.5 text-right">
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/12 text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                                        {language === 'ru' ? `Нет на ${menuSubTab}` : language === 'en' ? `Missing on ${menuSubTab}` : `Lipsă pe ${menuSubTab}`}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })()}
+
+                  {/* Sub-tab: iiko Stop-List */}
+                  {menuSubTab === 'iiko_stop' && (
+                    <div>
+                      {(!menuAudit.iiko?.stop_list || menuAudit.iiko.stop_list.length === 0) ? (
+                        <div className="py-10 text-center text-xs font-medium text-emerald-700 dark:text-emerald-400 flex flex-col items-center gap-1.5">
+                          <CheckCircle2 size={22} />
+                          <span>
+                            {language === 'ru'
+                              ? 'В стоп-листе iiko нет остановленных блюд'
+                              : language === 'en'
+                                ? 'No items currently on iiko stop-list'
+                                : 'Niciun produs oprit în stop-list-ul iiko'}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] overflow-x-auto">
+                          <table className="w-full text-left text-xs border-collapse">
+                            <thead className={`border-b text-[10.5px] font-semibold uppercase tracking-wider ${
+                              isDark ? 'bg-white/[0.03] border-white/[0.08] text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'
+                            }`}>
+                              <tr>
+                                <th className="px-4 py-2.5">{t('details_modal.product_name')}</th>
+                                <th className="px-4 py-2.5">{t('details_modal.category')}</th>
+                                <th className="px-4 py-2.5 text-right">Status iiko</th>
+                              </tr>
+                            </thead>
+                            <tbody className={`divide-y ${isDark ? 'divide-white/[0.06]' : 'divide-slate-100'}`}>
+                              {menuAudit.iiko.stop_list.map((p, idx) => (
+                                <tr key={idx}>
+                                  <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white">{p.name}</td>
+                                  <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{p.category}</td>
+                                  <td className="px-4 py-2.5 text-right">
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/12 text-rose-600 dark:text-rose-400">
+                                      Stop iiko (0)
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Sub-tab: Istoric Produse (disparitions & reappearances) */}
+                  {menuSubTab === 'history' && (
+                    <div>
+                      {(!menuAudit.history || menuAudit.history.length === 0) ? (
+                        <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                          {language === 'ru'
+                            ? 'История исчезновений блюд пуста — все блюда были в наличии.'
+                            : language === 'en'
+                              ? 'No product disappearance history recorded yet.'
+                              : 'Niciun incident de produs lipsă înregistrat în istoric.'}
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] overflow-x-auto">
+                          <table className="w-full text-left text-xs border-collapse">
+                            <thead className={`border-b text-[10.5px] font-semibold uppercase tracking-wider ${
+                              isDark ? 'bg-white/[0.03] border-white/[0.08] text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'
+                            }`}>
+                              <tr>
+                                <th className="px-3.5 py-2.5">{language === 'ru' ? 'Платформа' : language === 'en' ? 'Platform' : 'Platformă'}</th>
+                                <th className="px-3.5 py-2.5">{t('details_modal.product_name')}</th>
+                                <th className="px-3.5 py-2.5">{language === 'ru' ? 'С' : language === 'en' ? 'From' : 'De la'}</th>
+                                <th className="px-3.5 py-2.5">{language === 'ru' ? 'До' : language === 'en' ? 'Until' : 'Până la'}</th>
+                                <th className="px-3.5 py-2.5 text-right">{language === 'ru' ? 'Длит.' : language === 'en' ? 'Duration' : 'Durată'}</th>
+                              </tr>
+                            </thead>
+                            <tbody className={`divide-y ${isDark ? 'divide-white/[0.06]' : 'divide-slate-100'}`}>
+                              {menuAudit.history.map((ev) => (
+                                <tr key={ev.id} className={isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50/60'}>
+                                  <td className="px-3.5 py-2.5 font-semibold">
+                                    <span className="inline-flex items-center gap-1.5 capitalize">
+                                      <PlatformLogo platform={ev.platform} size={14} />
+                                      {ev.platform}
+                                    </span>
+                                  </td>
+                                  <td className="px-3.5 py-2.5">
+                                    <div className="font-semibold text-slate-900 dark:text-white">{ev.product_name}</div>
+                                    <div className="text-[10.5px] text-slate-500 dark:text-slate-400">{ev.category}</div>
+                                  </td>
+                                  <td className="px-3.5 py-2.5 tabular-nums whitespace-nowrap">{formatDateTime(ev.started_at)}</td>
+                                  <td className="px-3.5 py-2.5 tabular-nums whitespace-nowrap">
+                                    {!ev.ended_at ? (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/12 text-rose-600 dark:text-rose-400">
+                                        {language === 'ru' ? 'Сейчас нет' : language === 'en' ? 'Still missing' : 'Lipsă acum'}
+                                      </span>
+                                    ) : formatDateTime(ev.ended_at)}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 text-right tabular-nums font-semibold">
+                                    {ev.duration_minutes ? `${ev.duration_minutes} min` : '—'}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                  {language === 'ru'
+                    ? 'Нажмите «Проверить сейчас», чтобы сравнить меню Glovo и Wolt с iiko.'
+                    : language === 'en'
+                      ? 'Click "Compare live now" to audit Glovo & Wolt menus against iiko.'
+                      : 'Apasă „Compară live acum” pentru a verifica produsele Glovo și Wolt față de iiko.'}
                 </div>
               )}
             </div>

@@ -50,7 +50,10 @@ export const SYRVE_DISH_IMAGES = {
   'hotti': 'https://storage.cdneu.syrve.com/nomenclature_images/7601594/4e21ae1f-d604-458e-9a81-05f1b5f7a378.jpg',
   'big boss': 'https://storage.cdneu.syrve.com/nomenclature_images/7601594/3477d9d4-347b-4cdd-9137-2a797efd1fb5.jpg',
 
-  // Poki Woki Official Syrve Nomenclature (3497474)
+  // Poki Woki Official Syrve Nomenclature (3497474 / 4520493)
+  'noodles pui sos sweet chilli': 'https://storage.cdneu.syrve.com/nomenclature_images/4520493/02f79913-5bf8-4523-a1be-3c487d2eb525.jpg',
+  'noodles creveti sos sweet chilli': 'https://storage.cdneu.syrve.com/nomenclature_images/4520493/dd6dfcb7-bada-4ff7-b9ca-59426df8396f.jpg',
+  'noodles pui sos sriracha': 'https://storage.cdneu.syrve.com/nomenclature_images/4520493/d00b42b8-f614-4e30-ad7f-dc6b17375985.jpg',
   'soba cu fructe de mare in sos chinezesc': 'https://storage.cdneu.syrve.com/nomenclature_images/3497474/ab41bf9d-9ea4-4abf-b681-c2dcafdca572.jpg',
   'soba cu pui in sos teriyaki': 'https://storage.cdneu.syrve.com/nomenclature_images/3497474/9aab8d6b-e187-4cce-9850-b04a884b2e3c.jpg',
   'soba vegan in sos teriyaki': 'https://storage.cdneu.syrve.com/nomenclature_images/3497474/32bb06cb-2c41-4da7-b009-3be146d1fbe3.jpg',
@@ -185,6 +188,13 @@ function getCourierDeliverySvg(rawName = '') {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
+function getPackagingFeeSvg() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80" fill="none"><rect width="80" height="80" rx="16" fill="#F1F5F9"/><path d="M24 31L40 23L56 31V49L40 57L24 49V31Z" stroke="#64748B" stroke-width="3" stroke-linejoin="round"/><path d="M24 31L40 39L56 31M40 39V57" stroke="#64748B" stroke-width="3" stroke-linejoin="round"/></svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+const NON_FOOD_FEE_RX = /\b(ambalaj|service\s*fee|servicefee|minimum\s*basket|minimumbasketsurcharge|small\s*order|wolt_small_order|surcharge|garantie\s*sgr|\bsgr\b|punga|tacamuri|bete\s*sushi|servetele)\b/i
+
 /**
  * Get real product image URL from Syrve / iiko Cloud
  */
@@ -202,6 +212,11 @@ export function getProductImage(productName = '', brand = '', directUrl = null) 
     return getCourierDeliverySvg(productName)
   }
 
+  // 0b. Clean neutral package icon for non-food fees / packaging (NEVER a Sushi Platter photo!)
+  if (NON_FOOD_FEE_RX.test(rawLower)) {
+    return getPackagingFeeSvg()
+  }
+
   const clean = String(productName || '')
     .toLowerCase()
     .replace(/^(?:p_|pw_|rm_|sm_|ik_|ls_|[a-z0-9]{1,3}_)\s*/i, '')
@@ -213,24 +228,27 @@ export function getProductImage(productName = '', brand = '', directUrl = null) 
   // always win over short generic tokens ('classic', 'shrimp', 'fusion', 'wok')
   const sortedEntries = Object.entries(SYRVE_DISH_IMAGES).sort((a, b) => b[0].length - a[0].length)
 
+  const bLow = String(brand || '').toLowerCase()
+  const isSushiBrandOrPrefix = bLow.includes('roll') || bLow.includes('sushi') || bLow.includes('love') || bLow.includes('poki') || bLow.includes('ikura') || rawLower.startsWith('p_') || rawLower.startsWith('pw_')
+  const isSmashOrCrunchBrand = (bLow.includes('smash') || bLow.includes('crunch')) && !isSushiBrandOrPrefix
+
   // 1. Exact / Specific multi-word dish match (prioritized even over generic backend fallback URLs)
   for (const [key, url] of sortedEntries) {
     if (key.length >= 10 && clean.includes(key)) {
+      if (isSushiBrandOrPrefix && url.includes('/7601594/')) continue
+      if (isSmashOrCrunchBrand && (url.includes('/3774906/') || url.includes('/3497474/') || url.includes('/4520493/'))) continue
       return url
     }
   }
 
-  const bLow = String(brand || '').toLowerCase()
-  const isSushiBrandOrPrefix = bLow.includes('roll') || bLow.includes('sushi') || bLow.includes('love') || rawLower.startsWith('p_')
-
-  // Use directUrl if valid and not the misassigned Teriyaki 25g sauce cup on non-sauce dishes
-  // and not a Smash Me (/7601594/) burger photo on a Roll Master / Love Sushi / P_ item
+  // Use directUrl if valid and not cross-brand contaminated
   if (
     directUrl &&
     typeof directUrl === 'string' &&
     (directUrl.startsWith('http') || directUrl.startsWith('data:image')) &&
     !(directUrl.includes('e0d7070d-43d4-4195-bf79-a4488e2a9909') && !clean.includes('sos teriyaki 25')) &&
-    !(isSushiBrandOrPrefix && directUrl.includes('/7601594/'))
+    !(isSushiBrandOrPrefix && directUrl.includes('/7601594/')) &&
+    !(isSmashOrCrunchBrand && (directUrl.includes('/3774906/') || directUrl.includes('/3497474/') || directUrl.includes('/4520493/')))
   ) {
     return directUrl
   }
@@ -239,6 +257,7 @@ export function getProductImage(productName = '', brand = '', directUrl = null) 
   for (const [key, url] of sortedEntries) {
     if (clean.includes(key)) {
       if (isSushiBrandOrPrefix && url.includes('/7601594/')) continue
+      if (isSmashOrCrunchBrand && (url.includes('/3774906/') || url.includes('/3497474/') || url.includes('/4520493/'))) continue
       return url
     }
   }

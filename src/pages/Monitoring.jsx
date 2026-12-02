@@ -154,6 +154,7 @@ export default function Monitoring() {
   // Detalii verificare (Modal) & Dosar Tehnic
   const [selectedCheckDetail, setSelectedCheckDetail] = useState(null)
   const [dossierRestaurant, setDossierRestaurant] = useState(null)
+  const [dossierInitialTab, setDossierInitialTab] = useState('overview')
   const [showWebhookModal, setShowWebhookModal] = useState(false)
   const [selectedOrderForModal, setSelectedOrderForModal] = useState(null)
 
@@ -1851,22 +1852,38 @@ export default function Monitoring() {
                       </div>
 
                       {/* Footer Modal */}
-                      <div className={`px-6 py-4 border-t flex justify-between items-center gap-4 ${isDark ? 'border-slate-800' : 'border-slate-100'
+                      <div className={`px-6 py-4 border-t flex flex-wrap justify-between items-center gap-3 ${isDark ? 'border-slate-800' : 'border-slate-100'
                         }`}>
                         <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                           {t('common.sync_prefix')} {new Date(selectedCheckDetail.check.checked_at).toLocaleTimeString(localeCode)}
                         </div>
-                        {selectedCheckDetail.restaurant[`${selectedCheckDetail.platform}_url`] && (
-                          <a
-                            href={selectedCheckDetail.restaurant[`${selectedCheckDetail.platform}_url`]}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="px-5 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-all flex items-center gap-2"
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const targetRest = selectedCheckDetail.restaurant
+                              setSelectedCheckDetail(null)
+                              setDossierInitialTab('menu')
+                              setDossierRestaurant(targetRest)
+                            }}
+                            className={`px-4 h-9 rounded-full text-xs font-bold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                              isDark ? 'border-white/15 bg-white/[0.06] hover:bg-white/[0.12] text-white' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800'
+                            }`}
                           >
-                            <span>{t('monitoring.modal_open_platform', { platform: selectedCheckDetail.platform.toUpperCase() })}</span>
-                            <ExternalLink size={14} />
-                          </a>
-                        )}
+                            <span>{language === 'ru' ? 'Меню vs iiko' : language === 'en' ? 'Menu vs iiko' : 'Meniu vs iiko'}</span>
+                          </button>
+                          {selectedCheckDetail.restaurant[`${selectedCheckDetail.platform}_url`] && (
+                            <a
+                              href={selectedCheckDetail.restaurant[`${selectedCheckDetail.platform}_url`]}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-5 h-9 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-2"
+                            >
+                              <span>{t('monitoring.modal_open_platform', { platform: selectedCheckDetail.platform.toUpperCase() })}</span>
+                              <ExternalLink size={13} />
+                            </a>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1876,8 +1893,12 @@ export default function Monitoring() {
                 {dossierRestaurant && (
                   <RestaurantDetailsModal
                     restaurant={dossierRestaurant}
+                    initialTab={dossierInitialTab}
                     isOpen={Boolean(dossierRestaurant)}
-                    onClose={() => setDossierRestaurant(null)}
+                    onClose={() => {
+                      setDossierRestaurant(null)
+                      setDossierInitialTab('overview')
+                    }}
                   />
                 )}
 

@@ -13,10 +13,12 @@ import {
   X,
   ChevronDown,
   Eye,
+  EyeOff,
   User,
   CheckCircle2,
   AlertTriangle,
   ShieldAlert,
+  ShieldCheck,
   Maximize2,
   Minimize2,
   LocateFixed,
@@ -40,7 +42,7 @@ import OrderWeatherBadge from '../components/OrderWeatherBadge'
 import RefreshCountdown from '../components/RefreshCountdown'
 import { WeatherIcon } from '../components/WeatherCitiesStrip'
 import { getProductImage } from '../lib/productImages'
-import { getCanonicalCity, getCityDisplayName, formatDisplayOrderNumber, parseDeliveryAddress, escapeHtml, isSafeHttpUrl } from '../lib/orderUtils'
+import { getCanonicalCity, getCityDisplayName, formatDisplayOrderNumber, parseDeliveryAddress, escapeHtml, isSafeHttpUrl, maskCustomerName, maskPhone, isPersonalCustomerName } from '../lib/orderUtils'
 import { CITY_FALLBACK_COORDS, resolveExactKitchen, extractExactOrderCustomerCoords, geocodeRomanianAddress, isOrderAddressMissingOrPlaceholder } from '../../lib/restaurant-locations'
 
 const AUTHORITATIVE_BRANDS = ['Roll Master', 'Poki Woki', 'Love Sushi', 'Smash Me', 'Crunch']
@@ -302,7 +304,7 @@ function getRestaurantLocation(cityCanon, restName, brandName, restAddress) {
 }
 
 function getOrderDeliveryCoords(order, restCoords) {
-  const exact = extractExactOrderCustomerCoords(order)
+  const exact = extractExactOrderCustomerCoords(order, restCoords)
   if (exact) return exact
   const h = hashString(`${order.order_id || order.id}_${order.customer?.address || ''}_${order.order_number || ''}`)
   const cityCanon = getCanonicalCity(order.cityCanon || order.restaurant_city || order.city || order.restaurant_name || '')
@@ -613,32 +615,36 @@ function computeOrderRouteAndTimeline(ord, streetRouteEntry, language = 'ro') {
     }
   }
 
-  // Audit eficiență traseu și timp curier față de traseul stradal optim OSRM
+  // Audit eficiență traseu și timp curier față de traseul stradal optim OSRM (ZERO kilometri/minute inventate)
+  const isMissingClientAddress = Boolean(ord.hasClientLocation === false || ord.isMissingClientAddress || ord.custCoords?.unavailable)
   const rawDelivMin = Number(ord.delivery_minutes || 0)
   const diffSentDeliv = (sentHHMM && deliveredHHMM) ? diffMinutesBetweenHHMM(sentHHMM, deliveredHHMM) : null
   const nowHHMM = new Date().toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })
   const elapsedSinceDep = (depTime && depTime !== '—') ? diffMinutesBetweenHHMM(depTime, nowHHMM) : null
 
-  let actualCourierMin = driveMin
-  if (rawDelivMin >= 3) {
+  const effectiveDriveMin = isMissingClientAddress ? 0 : driveMin
+  let actualCourierMin = null
+  if (rawDelivMin >= 2) {
     actualCourierMin = Math.round(rawDelivMin)
-  } else if (diffSentDeliv !== null && diffSentDeliv >= 3 && diffSentDeliv <= 140) {
+  } else if (diffSentDeliv !== null && diffSentDeliv >= 2 && diffSentDeliv <= 140) {
     actualCourierMin = Math.round(diffSentDeliv)
-  } else if ((ord.courierPhase === 'on_way' || ord.courierPhase === 'at_customer') && elapsedSinceDep !== null && elapsedSinceDep > driveMin && elapsedSinceDep <= 120) {
+  } else if (!isDelivered && !isMissingClientAddress && (ord.courierPhase === 'on_way' || ord.courierPhase === 'at_customer') && elapsedSinceDep !== null && elapsedSinceDep >= 1 && elapsedSinceDep <= 120) {
     actualCourierMin = Math.round(elapsedSinceDep)
   }
 
-  const extraCourierMin = ord.courierPhase === 'at_restaurant' ? 0 : Math.max(0, actualCourierMin - driveMin)
-  const actualKm = extraCourierMin <= 3
-    ? Number(distanceKm.toFixed(1))
-    : Number((distanceKm * (1 + Math.min(1.25, extraCourierMin * 0.045)) + Math.min(2.4, extraCourierMin * 0.12)).toFixed(1))
-  const extraKm = Math.max(0, Number((actualKm - distanceKm).toFixed(1)))
-  const efficiencyPct = (ord.courierPhase === 'at_restaurant' || extraCourierMin <= 2)
+  const extraCourierMin = (isMissingClientAddress || ord.courierPhase === 'at_restaurant' || actualCourierMin === null)
+    ? 0
+    : Math.max(0, actualCourierMin - effectiveDriveMin)
+  const actualKm = Number(distanceKm.toFixed(1))
+  const extraKm = 0
+  const efficiencyPct = (isMissingClientAddress || ord.courierPhase === 'at_restaurant' || actualCourierMin === null || extraCourierMin <= 2)
     ? 100
-    : Math.max(25, Math.min(98, Math.round((driveMin / Math.max(driveMin, actualCourierMin)) * 100)))
+    : Math.max(25, Math.min(98, Math.round((effectiveDriveMin / Math.max(effectiveDriveMin, actualCourierMin)) * 100)))
 
-  let auditStatus = 'optimal' // 'waiting_pickup' | 'optimal' | 'minor_detour' | 'suboptimal'
-  if (ord.courierPhase === 'at_restaurant') {
+  let auditStatus = 'optimal' // 'no_gps' | 'waiting_pickup' | 'optimal' | 'minor_detour' | 'suboptimal'
+  if (isMissingClientAddress) {
+    auditStatus = 'no_gps'
+  } else if (ord.courierPhase === 'at_restaurant') {
     auditStatus = 'waiting_pickup'
   } else if (extraCourierMin >= 10) {
     auditStatus = 'suboptimal'
@@ -648,14 +654,11 @@ function computeOrderRouteAndTimeline(ord, streetRouteEntry, language = 'ro') {
 
   let estArrTime = null
   if (isDelivered && deliveredHHMM) {
-    const diffDeliv = depTime && depTime !== '—' ? diffMinutesBetweenHHMM(depTime, deliveredHHMM) : null
-    if (diffDeliv !== null && diffDeliv < 3) {
-      estArrTime = addMinutesToHHMM(depTime, actualCourierMin)
-    } else {
-      estArrTime = deliveredHHMM
-    }
+    estArrTime = deliveredHHMM
+  } else if (isMissingClientAddress) {
+    estArrTime = deliveredHHMM || '—'
   } else if (depTime && depTime !== '—') {
-    const byDrive = addMinutesToHHMM(depTime, driveMin)
+    const byDrive = addMinutesToHHMM(depTime, effectiveDriveMin)
     if (slaHHMM) {
       const diffSla = diffMinutesBetweenHHMM(depTime, slaHHMM)
       estArrTime = (diffSla !== null && diffSla >= 4 && diffSla <= 55) ? slaHHMM : byDrive
@@ -696,19 +699,22 @@ function computeOrderRouteAndTimeline(ord, streetRouteEntry, language = 'ro') {
     ? `${parsedAddr.streetAddress}, ${cityLabel}, Romania`
     : `${custCoords.lat},${custCoords.lng}`
   const originQuery = `${restCoords.lat},${restCoords.lng}`
-  const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originQuery)}&destination=${encodeURIComponent(destQuery)}&travelmode=driving`
+  const googleMapsUrl = isMissingClientAddress
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(originQuery)}`
+    : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originQuery)}&destination=${encodeURIComponent(destQuery)}&travelmode=driving`
 
   return {
     depTime: depTime || '—',
     isDepEstimated,
     estArrTime: estArrTime || '—',
     isDelivered,
-    distanceKm: Number(distanceKm).toFixed(1),
-    driveMin,
+    isMissingClientAddress,
+    distanceKm: isMissingClientAddress ? '—' : Number(distanceKm).toFixed(1),
+    driveMin: isMissingClientAddress ? 0 : effectiveDriveMin,
     actualCourierMin,
     extraCourierMin,
-    actualKm: Number(actualKm).toFixed(1),
-    extraKm: Number(extraKm).toFixed(1),
+    actualKm: isMissingClientAddress ? '—' : Number(actualKm).toFixed(1),
+    extraKm: isMissingClientAddress ? '0.0' : Number(extraKm).toFixed(1),
     efficiencyPct,
     auditStatus,
     progressPct: Math.round(progress01 * 100),
@@ -719,25 +725,27 @@ function computeOrderRouteAndTimeline(ord, streetRouteEntry, language = 'ro') {
     courierPos,
     custCoords,
     googleMapsUrl,
-    isRealOsrmRoute: Boolean(streetRouteEntry?.coordinates?.length >= 2)
+    isRealOsrmRoute: !isMissingClientAddress && Boolean(streetRouteEntry?.coordinates?.length >= 2)
   }
 }
 
 export default function CouriersMap() {
   const { isDark } = useTheme()
   const { language } = useLanguage()
-  const { canAccessCity, canAccessBrand } = useAuth()
+  const { user, canAccessCity, canAccessBrand } = useAuth()
+  const isAdmin = user?.role === 'admin'
   const navigate = useNavigate()
   const ui = UI_TEXT[language] || UI_TEXT.ro
 
   const openCustomerDossier = (ord, e) => {
     e?.stopPropagation()
+    const ordNum = String(ord?.order_number || '').replace(/^#+/, '').trim()
     const cName = String(ord?.customer?.name || '').trim()
     const cPhone = String(ord?.customer?.phone || '').replace(/[^\d+]/g, '')
     const hasRealPhone = cPhone && !cPhone.includes('000000')
-    const query = (cName && !cName.toLowerCase().includes('nespecificat') && !cName.toLowerCase().includes('client'))
-      ? cName
-      : (hasRealPhone ? cPhone : String(ord?.order_number || '').replace(/^#+/, ''))
+    const query = ordNum
+      || (isAdmin && cName && !cName.toLowerCase().includes('nespecificat') && !cName.toLowerCase().includes('client') ? cName : '')
+      || (isAdmin && hasRealPhone ? cPhone : '')
     if (query) {
       navigate(`/customers?search=${encodeURIComponent(query)}&open=1`)
     } else {
@@ -758,6 +766,23 @@ export default function CouriersMap() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedOrderId, setSelectedOrderId] = useState(null)
   const [modalOrder, setModalOrder] = useState(null)
+  const [unmaskedOrderIds, setUnmaskedOrderIds] = useState(() => new Set())
+  const [modalPiiRevealed, setModalPiiRevealed] = useState(false)
+
+  const toggleUnmaskOrder = (orderId, e) => {
+    e?.stopPropagation()
+    if (!isAdmin) return
+    setUnmaskedOrderIds(prev => {
+      const next = new Set(prev)
+      if (next.has(orderId)) next.delete(orderId)
+      else next.add(orderId)
+      return next
+    })
+  }
+
+  useEffect(() => {
+    setModalPiiRevealed(false)
+  }, [modalOrder?.id, modalOrder?.order_id])
   const [showRainRadar, setShowRainRadar] = useState(false)
   const [rainRadarTime, setRainRadarTime] = useState(null)
   const [rainRadarLoading, setRainRadarLoading] = useState(false)
@@ -1593,15 +1618,11 @@ export default function CouriersMap() {
           }).addTo(layer)
         }
 
-        // Pin Destinație Client cu iconiță clară de Casă / Client (SVG)
+        // Pin Destinație Client cu iconiță clară de Casă / Client (SVG — etichetă mascată GDPR)
         if (isSelected || ord.courierPhase === 'on_way' || ord.courierPhase === 'at_customer' || ord.courierPhase === 'at_restaurant') {
           const rawClientName = String(ord.customer?.name || '').trim()
-          const safeClientName = escapeHtml(rawClientName)
-          const shortClientLabel = escapeHtml(
-            (isSelected && rawClientName && !rawClientName.toLowerCase().includes('client'))
-              ? rawClientName.split(/\s+/)[0].slice(0, 10)
-              : (language === 'ru' ? 'КЛИЕНТ' : 'CLIENT')
-          )
+          const safeMaskedClientName = escapeHtml(maskCustomerName(rawClientName) || 'Client')
+          const shortClientLabel = escapeHtml(language === 'ru' ? 'КЛИЕНТ' : 'CLIENT')
 
           const custIcon = L.divIcon({
             className: 'custom-cust-marker',
@@ -1616,7 +1637,7 @@ export default function CouriersMap() {
                 font-size: 9px; font-weight: 800; white-space: nowrap;
                 box-shadow: 0 4px 12px rgba(2,132,199,0.45);
                 transform: ${isSelected ? 'scale(1.12)' : 'scale(1)'};
-              " title="Client: ${safeClientName || safeDisplayNum}">
+              " title="Client: ${safeDisplayNum}">
                 <span style="
                   width: 17px; height: 17px; border-radius: 50%;
                   background: #0ea5e9; color: #ffffff;
@@ -1641,9 +1662,7 @@ export default function CouriersMap() {
             iconAnchor: [37, 28]
           })
           const parsedCustAddr = parseDeliveryAddress(ord.customer?.address, language)
-          const custSearchQuery = (rawClientName && !rawClientName.toLowerCase().includes('client'))
-            ? rawClientName
-            : String(ord.order_number || '').replace(/^#+/, '')
+          const custSearchQuery = String(ord.order_number || '').replace(/^#+/, '').trim()
           const dossierBtnLabel = language === 'ru'
             ? 'Открыть досье клиента 360° →'
             : language === 'en'
@@ -1656,14 +1675,14 @@ export default function CouriersMap() {
                   ${escapeHtml(ui.popupCustomer)} (${safeDisplayNum})
                 </div>
                 <div style="font-size: 13px; font-weight: 800; color: #0f172a; margin-top: 2px;">
-                  ${safeClientName || 'Client'}
+                  ${safeMaskedClientName}
                 </div>
                 ${parsedCustAddr.streetAddress ? `<div style="font-size: 11px; color: #475569; margin-top: 2px;">${escapeHtml(parsedCustAddr.streetAddress)}</div>` : ''}
-                <a href="/customers?search=${encodeURIComponent(custSearchQuery)}&open=1" style="
+                ${custSearchQuery ? `<a href="/customers?search=${encodeURIComponent(custSearchQuery)}&open=1" style="
                   display: inline-block; margin-top: 6px; padding: 4px 8px;
                   border-radius: 6px; background: #0284c7; color: #ffffff;
                   font-size: 10px; font-weight: 800; text-decoration: none;
-                ">${escapeHtml(dossierBtnLabel)}</a>
+                ">${escapeHtml(dossierBtnLabel)}</a>` : ''}
               </div>
             `)
             .addTo(layer)
@@ -1754,7 +1773,7 @@ export default function CouriersMap() {
             <b>${escapeHtml(ui.popupPoint)}</b> ${escapeHtml(cleanRestaurantName(ord.restaurant_name, ord.brand_name))}
           </div>
           <div style="font-size: 11px; color: #475569;">
-            <b>${escapeHtml(ui.popupCustomer)}</b> ${escapeHtml(ord.customer?.name || '—')}
+            <b>${escapeHtml(ui.popupCustomer)}</b> ${escapeHtml(maskCustomerName(ord.customer?.name || '') || '—')}
           </div>
           ${parsedPopupAddr.streetAddress ? `<div style="font-size: 11px; color: #64748b;">${escapeHtml(parsedPopupAddr.streetAddress)}</div>` : ''}
           ${buildingPopupHtml}
@@ -1762,7 +1781,7 @@ export default function CouriersMap() {
           <div style="margin-top: 6px; padding: 5px 7px; border-radius: 7px; background: #f8fafc; border: 1px solid #e2e8f0;">
             <div style="display:flex; justify-content:space-between; font-size: 10px; font-weight: 800; color: #334155;">
               <span>${escapeHtml(ui.depTimeLabel)}: <b>${routeInfo.isDepEstimated && routeInfo.depTime !== '—' ? '~' : ''}${escapeHtml(routeInfo.depTime)}</b></span>
-              <span style="color: #059669;">${escapeHtml(routeInfo.distanceKm)} ${escapeHtml(ui.kmShort)} · ~${escapeHtml(routeInfo.driveMin)} ${escapeHtml(ui.minShort)} (${Number(routeInfo.progressPct) || 0}%)</span>
+              <span style="color: ${routeInfo.isMissingClientAddress ? '#d97706' : '#059669'};">${routeInfo.isMissingClientAddress ? escapeHtml(language === 'ru' ? 'Без GPS клиента' : language === 'en' ? 'No client GPS' : 'Fără GPS client') : `${escapeHtml(routeInfo.distanceKm)} ${escapeHtml(ui.kmShort)} · ~${escapeHtml(routeInfo.driveMin)} ${escapeHtml(ui.minShort)} (${Number(routeInfo.progressPct) || 0}%)`}</span>
               <span>${escapeHtml(routeInfo.isDelivered ? ui.deliveredAtLabel : ui.estDeliveryLabel)}: <b>${escapeHtml(routeInfo.estArrTime)}</b></span>
             </div>
             <div style="height: 6px; border-radius: 99px; background: #e2e8f0; margin-top: 4px; overflow: hidden;">
@@ -2239,7 +2258,13 @@ export default function CouriersMap() {
                   </span>
                   <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-300 border-l border-black/10 dark:border-white/15 pl-2">
                     <span>{cleanRestaurantName(selOrd.restaurant_name, selOrd.brand_name)}</span>
-                    <span className="text-emerald-600 dark:text-emerald-400">· {selRouteInfo.distanceKm} {ui.kmShort} (~{selRouteInfo.driveMin} {ui.minShort})</span>
+                    {selRouteInfo.isMissingClientAddress ? (
+                      <span className="text-amber-600 dark:text-amber-400">
+                        · {language === 'ru' ? 'Без GPS клиента (платформа скрывает адрес)' : language === 'en' ? 'No client GPS (address hidden by platform)' : 'Fără GPS client (platforma nu trimite adresa)'}
+                      </span>
+                    ) : (
+                      <span className="text-emerald-600 dark:text-emerald-400">· {selRouteInfo.distanceKm} {ui.kmShort} (~{selRouteInfo.driveMin} {ui.minShort})</span>
+                    )}
                   </span>
                   <button
                     onClick={() => {
@@ -2481,21 +2506,48 @@ export default function CouriersMap() {
                       </span>
                     </div>
 
-                    {/* Client & Adresă (click pe client deschide Dosarul 360° în Baza de Clienți) */}
+                    {/* Client & Adresă (mascat GDPR implicit; Admin poate debloca la click) */}
+                    {(() => {
+                      const rawCardName = ord.customer?.name || ''
+                      const isCardRevealed = isAdmin && unmaskedOrderIds.has(ord.id)
+                      const shownCardName = rawCardName ? (isCardRevealed ? rawCardName : maskCustomerName(rawCardName)) : '—'
+                      const canRevealCard = isAdmin && isPersonalCustomerName(rawCardName)
+                      return (
                     <div className="mt-1.5 text-xs text-slate-700 dark:text-slate-300 font-semibold flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={(e) => openCustomerDossier(ord, e)}
-                        className="truncate text-left hover:text-sky-500 dark:hover:text-sky-400 hover:underline flex items-center gap-1 cursor-pointer"
-                        title={language === 'ru' ? 'Открыть досье клиента в базе' : language === 'en' ? 'Open customer dossier in CRM' : 'Deschide dosarul clientului în baza de date'}
-                      >
-                        <User size={11} className="text-sky-500 shrink-0" />
-                        <span className="truncate">{ord.customer?.name || '—'}</span>
-                      </button>
+                      <div className="flex items-center gap-1 min-w-0">
+                        <button
+                          type="button"
+                          onClick={(e) => openCustomerDossier(ord, e)}
+                          className="truncate text-left hover:text-sky-500 dark:hover:text-sky-400 hover:underline flex items-center gap-1 cursor-pointer min-w-0"
+                          title={language === 'ru' ? 'Открыть досье клиента в базе' : language === 'en' ? 'Open customer dossier in CRM' : 'Deschide dosarul clientului în baza de date'}
+                        >
+                          <User size={11} className="text-sky-500 shrink-0" />
+                          <span className="truncate">{shownCardName}</span>
+                        </button>
+                        {canRevealCard && (
+                          <button
+                            type="button"
+                            onClick={(e) => toggleUnmaskOrder(ord.id, e)}
+                            className={`p-0.5 rounded transition-colors cursor-pointer shrink-0 ${
+                              isCardRevealed
+                                ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
+                                : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                            }`}
+                            aria-label={isCardRevealed ? 'Hide customer name' : 'Reveal customer name'}
+                            title={isCardRevealed
+                              ? (language === 'ru' ? 'Скрыть имя клиента (GDPR)' : language === 'en' ? 'Hide customer name (GDPR)' : 'Ascunde numele clientului (GDPR)')
+                              : (language === 'ru' ? 'Показать имя клиента (Админ)' : language === 'en' ? 'Reveal customer name (Admin)' : 'Afișează numele clientului (Admin)')}
+                          >
+                            {isCardRevealed ? <EyeOff size={11} /> : <Eye size={11} />}
+                          </button>
+                        )}
+                      </div>
                       <span className="tabular-nums font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
                         {Number(ord.total_amount || 0).toFixed(2)} RON
                       </span>
                     </div>
+                      )
+                    })()}
                     {ord.customer?.address && (() => {
                       const parsedCardAddr = parseDeliveryAddress(ord.customer.address, language)
                       return (
@@ -2542,9 +2594,17 @@ export default function CouriersMap() {
                           </b>
                         </span>
 
-                        <span className="tabular-nums text-[9px] font-extrabold text-emerald-500 bg-emerald-500/10 px-1.5 py-0.5 rounded-full border border-emerald-500/20 inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
-                          <Bike size={9} className="shrink-0" />
-                          <span className="whitespace-nowrap">{routeInfo.distanceKm}{ui.kmShort} · ~{routeInfo.driveMin}{ui.minShort}</span>
+                        <span className={`tabular-nums text-[9px] font-extrabold px-1.5 py-0.5 rounded-full border inline-flex items-center gap-0.5 whitespace-nowrap shrink-0 ${
+                          routeInfo.isMissingClientAddress
+                            ? 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20'
+                            : 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20'
+                        }`}>
+                          {routeInfo.isMissingClientAddress ? <MapPin size={9} className="shrink-0" /> : <Bike size={9} className="shrink-0" />}
+                          <span className="whitespace-nowrap">
+                            {routeInfo.isMissingClientAddress
+                              ? (language === 'ru' ? 'Без GPS клиента' : language === 'en' ? 'No client GPS' : 'Fără GPS client')
+                              : `${routeInfo.distanceKm}${ui.kmShort} · ~${routeInfo.driveMin}${ui.minShort}`}
+                          </span>
                         </span>
 
                         <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
@@ -2569,8 +2629,28 @@ export default function CouriersMap() {
                         </span>
                       </div>
 
-                      {/* Audit Eficiență Traseu & Timp Curier (Optim vs. Realizat) — Clickabil pentru Pop-up explicativ */}
-                      {ord.courierPhase !== 'at_restaurant' && (
+                      {/* Audit Eficiență Traseu & Timp Curier (Optim vs. Realizat) — Clickabil doar când platforma transmite GPS/adresă */}
+                      {ord.courierPhase !== 'at_restaurant' && routeInfo.isMissingClientAddress && (
+                        <div className={`mt-1.5 pt-1.5 border-t flex items-center justify-between gap-1 text-[10px] font-medium ${
+                          isDark ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'
+                        }`}>
+                          <span className="inline-flex items-center gap-1 truncate">
+                            <MapPin size={10} className="text-amber-500 shrink-0" />
+                            <span className="truncate">
+                              {(() => {
+                                const pLow = String(ord.platform || ord.courier?.company || '').toLowerCase()
+                                const prov = pLow.includes('bolt') ? 'Bolt Food' : pLow.includes('glovo') ? 'Glovo' : pLow.includes('wolt') ? 'Wolt' : (language === 'ru' ? 'Этот провайдер' : language === 'en' ? 'This provider' : 'Acest provider')
+                                return language === 'ru'
+                                  ? `${prov} не предоставляет адрес клиента (GDPR)`
+                                  : language === 'en'
+                                    ? `${prov} does not provide customer address (GDPR)`
+                                    : `${prov} nu oferă adresa clientului (GDPR)`
+                              })()}
+                            </span>
+                          </span>
+                        </div>
+                      )}
+                      {ord.courierPhase !== 'at_restaurant' && !routeInfo.isMissingClientAddress && (
                         <div className="relative">
                           <div
                             onClick={(e) => {
@@ -2685,7 +2765,9 @@ export default function CouriersMap() {
                                     {language === 'ru' ? 'Фактически курьер:' : language === 'en' ? 'Actual Courier:' : 'Realizat de Curier:'}
                                   </div>
                                   <div className={`font-extrabold ${routeInfo.auditStatus === 'suboptimal' ? 'text-rose-500' : 'text-amber-500'}`}>
-                                    ~{routeInfo.actualKm} {ui.kmShort} · {routeInfo.actualCourierMin} {ui.minShort}
+                                    {routeInfo.actualCourierMin !== null
+                                      ? `${routeInfo.actualKm} ${ui.kmShort} · ${routeInfo.actualCourierMin} ${ui.minShort}`
+                                      : `${routeInfo.actualKm} ${ui.kmShort} · —`}
                                   </div>
                                 </div>
                               </div>
@@ -2952,27 +3034,65 @@ export default function CouriersMap() {
 
                   {/* Date Client & Date Livrare Curier */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
+                    {(() => {
+                      const rawMCustName = modalOrder.customer?.name || ''
+                      const rawMCustPhone = modalOrder.customer?.phone || ''
+                      const hasMRealPhone = Boolean(rawMCustPhone && !String(rawMCustPhone).includes('00000000'))
+                      const canRevealMPii = isAdmin && (isPersonalCustomerName(rawMCustName) || hasMRealPhone)
+                      const isMPiiShown = isAdmin && modalPiiRevealed
+                      const displayMCustName = rawMCustName ? (isMPiiShown ? rawMCustName : maskCustomerName(rawMCustName)) : '—'
+                      const displayMCustPhone = rawMCustPhone ? (isMPiiShown ? rawMCustPhone : maskPhone(rawMCustPhone)) : ''
+
+                      return (
                     <div className="apple-inset-card p-3.5">
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <span className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">{ui.modalCustomerSection}</span>
-                        <button
-                          type="button"
-                          onClick={(e) => openCustomerDossier(modalOrder, e)}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#047857] dark:text-[#10B981] hover:underline cursor-pointer"
-                        >
-                          <User size={11} />
-                          <span>{language === 'ru' ? 'Досье 360°' : language === 'en' ? '360° Dossier' : 'Dosar 360°'}</span>
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => openCustomerDossier(modalOrder, e)}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#047857] dark:text-[#10B981] hover:underline cursor-pointer"
+                          >
+                            <User size={11} />
+                            <span>{language === 'ru' ? 'Досье 360°' : language === 'en' ? '360° Dossier' : 'Dosar 360°'}</span>
+                          </button>
+                          {canRevealMPii ? (
+                            <button
+                              type="button"
+                              onClick={() => setModalPiiRevealed(prev => !prev)}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
+                                isMPiiShown
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                  : 'bg-black/[0.05] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                              }`}
+                              title={isMPiiShown
+                                ? (language === 'ru' ? 'Скрыть данные клиента (GDPR)' : language === 'en' ? 'Hide customer data (GDPR)' : 'Ascunde datele clientului (GDPR)')
+                                : (language === 'ru' ? 'Показать имя и телефон (только Админ)' : language === 'en' ? 'Reveal name & phone (Admin only)' : 'Afișează nume și telefon (doar Admin)')}
+                            >
+                              {isMPiiShown ? <EyeOff size={10.5} /> : <Eye size={10.5} />}
+                              <span>{isMPiiShown
+                                ? (language === 'ru' ? 'Скрыть' : language === 'en' ? 'Hide' : 'Ascunde')
+                                : (language === 'ru' ? 'Показать' : language === 'en' ? 'Reveal' : 'Afișează')}</span>
+                            </button>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-medium bg-black/[0.05] dark:bg-white/[0.08] text-slate-500 dark:text-slate-400"
+                              title={language === 'ru' ? 'Защищено GDPR (доступно только Админу)' : language === 'en' ? 'GDPR Protected (Admin only)' : 'Protejat GDPR (acces doar Admin)'}
+                            >
+                              <ShieldCheck size={9.5} /> GDPR
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <button
                         type="button"
                         onClick={(e) => openCustomerDossier(modalOrder, e)}
                         className="font-semibold text-[14px] text-slate-900 dark:text-white hover:text-[#047857] dark:hover:text-[#10B981] text-left cursor-pointer"
                       >
-                        {modalOrder.customer?.name || '—'}
+                        {displayMCustName}
                       </button>
-                      {modalOrder.customer?.phone && (
-                        <div className="tabular-nums text-[11.5px] text-slate-500 dark:text-slate-400 mt-1">{modalOrder.customer.phone}</div>
+                      {displayMCustPhone && (
+                        <div className="tabular-nums text-[11.5px] text-slate-500 dark:text-slate-400 mt-1">{displayMCustPhone}</div>
                       )}
                       {modalOrder.customer?.address && (() => {
                         const parsedModalAddr = parseDeliveryAddress(modalOrder.customer.address, language)
@@ -3008,6 +3128,8 @@ export default function CouriersMap() {
                         )
                       })()}
                     </div>
+                      )
+                    })()}
 
                     <div className="apple-inset-card p-3.5">
                       <div className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5">{ui.modalCourierSection}</div>

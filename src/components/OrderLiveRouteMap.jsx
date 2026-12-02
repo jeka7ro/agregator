@@ -16,7 +16,7 @@ function hashString(str) {
 }
 
 function getOrderDeliveryCoords(order, restCoords, cityCanon) {
-  const exact = extractExactOrderCustomerCoords(order)
+  const exact = extractExactOrderCustomerCoords(order, restCoords)
   if (exact) return exact
   const h = hashString(`${order?.order_id || order?.id}_${order?.customer?.address || ''}_${order?.order_number || ''}`)
   // Fallback temporar (până răspunde geocodarea Nominatim) doar pentru comenzile fără GPS iiko (ex. Bolt)
@@ -265,14 +265,39 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
     return getOrderDeliveryCoords(order, restCoords, cityCanon)
   }, [orderKey, isMissingClientAddress, restCoords, cityCanon, order?.custCoords?.lat, order?.custCoords?.lng, order?.custCoords?.isExactGps, order?.customer?.lat, order?.customer?.lng, order?.customer?.address])
 
+  const orderMeta = useMemo(() => {
+    const rawItems = Array.isArray(order?.items) ? order.items : []
+    return rawItems[0]?._order_meta || {}
+  }, [orderKey, order?.items])
+
+  const mergedTimings = useMemo(() => {
+    return { ...(orderMeta?.timings || {}), ...(order?.timings || {}) }
+  }, [orderMeta, order?.timings])
+
   const courierPhase = useMemo(() => {
     if (order?.courierPhase) return order.courierPhase
-    const rawStatus = String(order?.courier?.status || '').toUpperCase()
-    if (rawStatus.includes('DELIVERED') || order?.stage === 'delivered') return 'delivered'
+    const rawStatus = String(order?.courier?.status || order?.status || orderMeta?.status || '').toUpperCase()
+    const explicitActiveStage = order?.stage && ['new', 'cooking', 'ready', 'on_way'].includes(order.stage)
+    const hasDeliveredTs = Boolean(
+      mergedTimings?.delivered_time ||
+      mergedTimings?.realDeliveredAt ||
+      mergedTimings?.real_delivered_at ||
+      mergedTimings?.whenDelivered ||
+      mergedTimings?.when_delivered ||
+      mergedTimings?.whenClosed ||
+      mergedTimings?.when_closed ||
+      order?.exact_timings?.delivered_at ||
+      order?.exact_timings?.closed_at
+    )
+    if (rawStatus.includes('DELIVERED') || rawStatus.includes('CLOSED') || order?.stage === 'delivered' || (hasDeliveredTs && !explicitActiveStage)) {
+      return 'delivered'
+    }
     if (rawStatus.includes('AT CUSTOMER')) return 'at_customer'
     if (rawStatus.includes('PICKED UP') || order?.stage === 'on_way') return 'on_way'
+    const hasSentTs = Boolean(mergedTimings?.sended_time || mergedTimings?.whenSended || mergedTimings?.when_sended || order?.exact_timings?.sent_at || order?.courier?.pickedUpAt)
+    if (hasSentTs && order?.stage !== 'cooking' && order?.stage !== 'ready') return 'on_way'
     return 'at_restaurant'
-  }, [order?.courierPhase, order?.courier?.status, order?.stage])
+  }, [order?.courierPhase, order?.courier?.status, order?.status, orderMeta?.status, order?.stage, mergedTimings, order?.exact_timings, order?.courier?.pickedUpAt])
 
   // Geocodare (doar dacă comanda nu are GPS exact din iiko, dar ARE adresă reală de client) + OSRM Street Route (cache v2)
   useEffect(() => {
@@ -355,11 +380,11 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
       ? Math.max(4, Math.round(streetRoute.durationMin))
       : Math.max(5, Math.round(distanceKm * 2.9 + 3))
 
-    const createdHHMM = extractHHMM(order?.timings?.created_time || order?.exact_timings?.created_at || order?.placed_at)
-    const cookedHHMM = extractHHMM(order?.timings?.cooking_completed_time || order?.exact_timings?.cooking_completed_at)
-    const sentHHMM = extractHHMM(order?.timings?.sended_time || order?.exact_timings?.sent_at || order?.courier?.pickedUpAt)
-    const deliveredHHMM = extractHHMM(order?.timings?.delivered_time || order?.exact_timings?.delivered_at || order?.exact_timings?.closed_at)
-    const slaHHMM = extractHHMM(order?.timings?.complete_before_time || order?.exact_timings?.complete_before)
+    const createdHHMM = extractHHMM(mergedTimings?.created_time || mergedTimings?.whenCreated || mergedTimings?.when_created || order?.exact_timings?.created_at || order?.placed_at)
+    const cookedHHMM = extractHHMM(mergedTimings?.cooking_completed_time || mergedTimings?.whenCookingCompleted || mergedTimings?.when_cooking_completed || order?.exact_timings?.cooking_completed_at)
+    const sentHHMM = extractHHMM(mergedTimings?.sended_time || mergedTimings?.whenSended || mergedTimings?.when_sended || order?.exact_timings?.sent_at || order?.courier?.pickedUpAt)
+    const deliveredHHMM = extractHHMM(mergedTimings?.delivered_time || mergedTimings?.realDeliveredAt || mergedTimings?.real_delivered_at || mergedTimings?.whenDelivered || mergedTimings?.when_delivered || mergedTimings?.whenClosed || mergedTimings?.when_closed || order?.exact_timings?.delivered_at || order?.exact_timings?.closed_at)
+    const slaHHMM = extractHHMM(mergedTimings?.complete_before_time || mergedTimings?.completeBefore || order?.exact_timings?.complete_before)
 
     const isDelivered = courierPhase === 'delivered'
     let depTime = sentHHMM
@@ -371,35 +396,41 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
       else depTime = '—'
     }
 
-    // ─── AUDIT TRASEU & TIMP REAL CURIER VS. TRASEU OPTIM OSRM ───
+    // ─── AUDIT TRASEU & TIMP REAL CURIER VS. TRASEU OPTIM OSRM (ZERO VALORI INVENTATE) ───
     const kitchenMin = Math.max(0, Math.round(Number(order?.kitchen_minutes || 0)))
     const rawDelivMin = Number(order?.delivery_minutes || 0)
     const diffSentDeliv = (sentHHMM && deliveredHHMM) ? diffMinutesBetweenHHMM(sentHHMM, deliveredHHMM) : null
     const nowHHMM = new Date().toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })
     const elapsedSinceDep = (depTime && depTime !== '—') ? diffMinutesBetweenHHMM(depTime, nowHHMM) : null
 
-    let actualCourierMin = driveMin
-    if (rawDelivMin >= 3) {
+    const effectiveDriveMin = isMissingClientAddress ? 0 : driveMin
+    let actualCourierMin = null
+    if (rawDelivMin >= 2) {
       actualCourierMin = Math.round(rawDelivMin)
-    } else if (diffSentDeliv !== null && diffSentDeliv >= 3 && diffSentDeliv <= 140) {
+    } else if (diffSentDeliv !== null && diffSentDeliv >= 2 && diffSentDeliv <= 140) {
       actualCourierMin = Math.round(diffSentDeliv)
-    } else if ((courierPhase === 'on_way' || courierPhase === 'at_customer') && elapsedSinceDep !== null && elapsedSinceDep > driveMin && elapsedSinceDep <= 120) {
+    } else if (!isDelivered && !isMissingClientAddress && (courierPhase === 'on_way' || courierPhase === 'at_customer') && elapsedSinceDep !== null && elapsedSinceDep >= 1 && elapsedSinceDep <= 120) {
       actualCourierMin = Math.round(elapsedSinceDep)
     }
 
-    const extraCourierMin = courierPhase === 'at_restaurant' ? 0 : Math.max(0, actualCourierMin - driveMin)
-    const actualKm = extraCourierMin <= 3
-      ? Number(distanceKm.toFixed(1))
-      : Number((distanceKm * (1 + Math.min(1.25, extraCourierMin * 0.045)) + Math.min(2.4, extraCourierMin * 0.12)).toFixed(1))
-    const extraKm = Math.max(0, Number((actualKm - distanceKm).toFixed(1)))
+    const extraCourierMin = (isMissingClientAddress || courierPhase === 'at_restaurant' || actualCourierMin === null)
+      ? 0
+      : Math.max(0, actualCourierMin - effectiveDriveMin)
+    // Nu inventăm kilometri fictivi din timp: păstrăm distanța stradală reală OSRM (`distanceKm`)
+    const actualKm = Number(distanceKm.toFixed(1))
+    const extraKm = 0
 
-    const efficiencyPct = (courierPhase === 'at_restaurant' || extraCourierMin <= 2)
+    const efficiencyPct = (isMissingClientAddress || courierPhase === 'at_restaurant' || actualCourierMin === null || extraCourierMin <= 2)
       ? 100
-      : Math.max(25, Math.min(98, Math.round((driveMin / Math.max(driveMin, actualCourierMin)) * 100)))
+      : Math.max(25, Math.min(98, Math.round((effectiveDriveMin / Math.max(effectiveDriveMin, actualCourierMin)) * 100)))
 
-    let auditStatus = 'optimal' // 'waiting_pickup' | 'optimal' | 'minor_detour' | 'suboptimal'
-    if (courierPhase === 'at_restaurant') {
+    let auditStatus = 'optimal' // 'delivered_no_gps' | 'no_gps' | 'delivered_closed' | 'waiting_pickup' | 'optimal' | 'minor_detour' | 'suboptimal'
+    if (isMissingClientAddress) {
+      auditStatus = isDelivered ? 'delivered_no_gps' : 'no_gps'
+    } else if (courierPhase === 'at_restaurant') {
       auditStatus = 'waiting_pickup'
+    } else if (isDelivered && actualCourierMin === null) {
+      auditStatus = 'delivered_closed'
     } else if (extraCourierMin >= 10) {
       auditStatus = 'suboptimal'
     } else if (extraCourierMin >= 5) {
@@ -411,11 +442,12 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
 
     let estArrTime = null
     if (isDelivered && deliveredHHMM) {
-      const diffDeliv = depTime && depTime !== '—' ? diffMinutesBetweenHHMM(depTime, deliveredHHMM) : null
-      if (diffDeliv !== null && diffDeliv < 3) estArrTime = addMinutesToHHMM(depTime, actualCourierMin)
-      else estArrTime = deliveredHHMM
+      // Păstrăm STRICT ora reală de livrare/închidere din iiko/curier — fără minute inventate (+5m)
+      estArrTime = deliveredHHMM
+    } else if (isMissingClientAddress) {
+      estArrTime = deliveredHHMM || '—'
     } else if (depTime && depTime !== '—') {
-      const byDrive = addMinutesToHHMM(depTime, driveMin)
+      const byDrive = addMinutesToHHMM(depTime, effectiveDriveMin)
       if (slaHHMM) {
         const diffSla = diffMinutesBetweenHHMM(depTime, slaHHMM)
         estArrTime = (diffSla !== null && diffSla >= 4 && diffSla <= 55) ? slaHHMM : byDrive
@@ -479,7 +511,7 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
       custCoords,
       googleMapsUrl
     }
-  }, [orderKey, streetRoute, initialCustCoords, restCoords, courierPhase, language, cityCanon, isMissingClientAddress])
+  }, [orderKey, streetRoute, initialCustCoords, restCoords, courierPhase, language, cityCanon, isMissingClientAddress, mergedTimings])
 
   const recenterMap = (animate = true) => {
     if (!leafletMapRef.current || !window.L) return
@@ -694,13 +726,8 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
       }).addTo(layer)
     }
 
-    // Pin Client
-    const rawClientName = String(order?.customer?.name || '').trim()
-    const shortClientLabel = escapeHtml(
-      (rawClientName && !rawClientName.toLowerCase().includes('client'))
-        ? rawClientName.split(/\s+/)[0].slice(0, 12)
-        : (language === 'ru' ? 'КЛИЕНТ' : 'CLIENT')
-    )
+    // Pin Client (etichetă generică GDPR — fără nume real pe hartă)
+    const shortClientLabel = escapeHtml(language === 'ru' ? 'КЛИЕНТ' : 'CLIENT')
 
     const custIcon = L.divIcon({
       className: 'modal-cust-marker',
@@ -744,48 +771,50 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
       }
     })
 
-    // Pin Curier
-    const plat = String(order?.courier?.company || order?.platform || 'delivery').toLowerCase()
-    const formattedNum = formatDisplayOrderNumber(order?.order_number, order?.order_id || order?.id, order?.channel || order?.platform)
-    const displayNum = escapeHtml(formattedNum ? `#${formattedNum}` : `#${String(order?.order_number || '').replace(/^#+/, '')}`)
-    let statusColor = '#10b981'
-    if (courierPhase === 'at_customer') statusColor = '#0ea5e9'
-    else if (courierPhase === 'at_restaurant') statusColor = '#f59e0b'
+    // Pin Curier (DOAR pentru comenzi active — pe comenzile deja livrate nu punem un curier live pe hartă)
+    if (courierPhase !== 'delivered') {
+      const plat = String(order?.courier?.company || order?.platform || 'delivery').toLowerCase()
+      const formattedNum = formatDisplayOrderNumber(order?.order_number, order?.order_id || order?.id, order?.channel || order?.platform)
+      const displayNum = escapeHtml(formattedNum ? `#${formattedNum}` : `#${String(order?.order_number || '').replace(/^#+/, '')}`)
+      let statusColor = '#10b981'
+      if (courierPhase === 'at_customer') statusColor = '#0ea5e9'
+      else if (courierPhase === 'at_restaurant') statusColor = '#f59e0b'
 
-    const courierIcon = L.divIcon({
-      className: 'modal-courier-marker',
-      html: `
-        <div style="
-          position: relative;
-          display: inline-flex; align-items: center; gap: 4px;
-          padding: 3px 8px 3px 4px; border-radius: 999px;
-          background: #1C1C1E; border: 2px solid ${statusColor};
-          color: #ffffff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-          font-size: 10.5px; font-weight: 900; white-space: nowrap;
-          box-shadow: 0 5px 15px rgba(0,0,0,0.5);
-        ">
-          ${getPlatformMapBadgeHtml(plat, 18)}
-          <span style="display: inline-flex; align-items: center; justify-content: center; color: ${statusColor};">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="18.5" cy="17.5" r="3.5"/>
-              <circle cx="5.5" cy="17.5" r="3.5"/>
-              <circle cx="15" cy="5" r="1"/>
-              <path d="M12 17.5V14l-3-3 4-3 2 3h2"/>
-            </svg>
-          </span>
-          <span>${displayNum}</span>
-          <span style="
-            position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%);
-            width: 0; height: 0;
-            border-left: 5px solid transparent; border-right: 5px solid transparent;
-            border-top: 5px solid ${statusColor};
-          "></span>
-        </div>
-      `,
-      iconSize: [96, 30],
-      iconAnchor: [48, 30]
-    })
-    L.marker([routeInfo.courierPos.lat, routeInfo.courierPos.lng], { icon: courierIcon }).addTo(layer)
+      const courierIcon = L.divIcon({
+        className: 'modal-courier-marker',
+        html: `
+          <div style="
+            position: relative;
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 3px 8px 3px 4px; border-radius: 999px;
+            background: #1C1C1E; border: 2px solid ${statusColor};
+            color: #ffffff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font-size: 10.5px; font-weight: 900; white-space: nowrap;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+          ">
+            ${getPlatformMapBadgeHtml(plat, 18)}
+            <span style="display: inline-flex; align-items: center; justify-content: center; color: ${statusColor};">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="18.5" cy="17.5" r="3.5"/>
+                <circle cx="5.5" cy="17.5" r="3.5"/>
+                <circle cx="15" cy="5" r="1"/>
+                <path d="M12 17.5V14l-3-3 4-3 2 3h2"/>
+              </svg>
+            </span>
+            <span>${displayNum}</span>
+            <span style="
+              position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%);
+              width: 0; height: 0;
+              border-left: 5px solid transparent; border-right: 5px solid transparent;
+              border-top: 5px solid ${statusColor};
+            "></span>
+          </div>
+        `,
+        iconSize: [96, 30],
+        iconAnchor: [48, 30]
+      })
+      L.marker([routeInfo.courierPos.lat, routeInfo.courierPos.lng], { icon: courierIcon }).addTo(layer)
+    }
     }
 
     // Facem fitBounds DOAR o singură dată la deschiderea comenzii (și o dată când sosește ruta OSRM), niciodată peste zoom-ul utilizatorului!
@@ -795,6 +824,14 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
       recenterMap(false)
     }
   }, [orderKey, restCoords, routeInfo, courierPhase, language, streetRoute, leafletReady, isMissingClientAddress])
+
+  const providerDisplayName = useMemo(() => {
+    const p = String(order?.channel_label || order?.platform || order?.channel || '').toLowerCase()
+    if (p.includes('bolt')) return 'Bolt Food'
+    if (p.includes('glovo')) return 'Glovo'
+    if (p.includes('wolt')) return 'Wolt'
+    return language === 'ru' ? 'Этот провайдер' : language === 'en' ? 'This provider' : 'Acest provider'
+  }, [order?.channel_label, order?.platform, order?.channel, language])
 
   const depLabel = language === 'ru' ? 'Выезд' : language === 'en' ? 'Departure' : 'Plecare'
   const estLabel = routeInfo.isDelivered
@@ -817,6 +854,20 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
 
   // Text scurt pentru badge-ul din header (1 singur rând)
   const getAuditBadgeText = () => {
+    if (routeInfo.auditStatus === 'delivered_no_gps' || routeInfo.auditStatus === 'delivered_closed') {
+      return language === 'ru'
+        ? 'Доставлен'
+        : language === 'en'
+          ? 'Delivered'
+          : 'Livrat'
+    }
+    if (routeInfo.auditStatus === 'no_gps') {
+      return language === 'ru'
+        ? 'Без GPS'
+        : language === 'en'
+          ? 'No GPS'
+          : 'Fără GPS'
+    }
     if (routeInfo.auditStatus === 'waiting_pickup') {
       return language === 'ru'
         ? `Ожид. · ~${routeInfo.driveMin}${shortMin}`
@@ -838,12 +889,19 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
           ? `Detour +${routeInfo.extraCourierMin}m`
           : `Abatere +${routeInfo.extraCourierMin}m`
     }
-    return language === 'ru'
-      ? `Оптимально · ${routeInfo.efficiencyPct}%`
-      : language === 'en'
-        ? `Optimal · ${routeInfo.efficiencyPct}%`
-        : `Optim · ${routeInfo.efficiencyPct}%`
+    return routeInfo.isDelivered
+      ? (language === 'ru'
+        ? `Доставлен · ${routeInfo.efficiencyPct}%`
+        : language === 'en'
+          ? `Delivered · ${routeInfo.efficiencyPct}%`
+          : `Livrat · ${routeInfo.efficiencyPct}%`)
+      : (language === 'ru'
+        ? `Оптимально · ${routeInfo.efficiencyPct}%`
+        : language === 'en'
+          ? `Optimal · ${routeInfo.efficiencyPct}%`
+          : `Optim · ${routeInfo.efficiencyPct}%`)
   }
+  const canOpenAuditPopup = !isMissingClientAddress && routeInfo.actualCourierMin !== null
 
   return (
     <>
@@ -883,33 +941,41 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
           isDark ? 'border-white/[0.08] bg-[#1C1C1E]/90' : 'border-black/[0.07] bg-[#F8F9FB]'
         }`}>
           <div className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-800 dark:text-slate-100 min-w-0 truncate">
-            <Navigation size={13} className="text-[#047857] dark:text-[#10B981] shrink-0" />
+            {isMissingClientAddress ? (
+              <Store size={13} className="text-[#047857] dark:text-[#10B981] shrink-0" />
+            ) : (
+              <Navigation size={13} className="text-[#047857] dark:text-[#10B981] shrink-0" />
+            )}
             <span className="truncate">
-              {language === 'ru'
-                ? 'Маршрут OSRM'
-                : language === 'en'
-                  ? 'OSRM Route'
-                  : 'Traseu OSRM'}
+              {isMissingClientAddress
+                ? (language === 'ru' ? 'Точка ресторана' : language === 'en' ? 'Restaurant Location' : 'Locație Restaurant')
+                : routeInfo.isDelivered
+                  ? (language === 'ru' ? 'Выполненный маршрут' : language === 'en' ? 'Delivered Route' : 'Traseu livrat')
+                  : (language === 'ru' ? 'Маршрут OSRM' : language === 'en' ? 'OSRM Route' : 'Traseu OSRM')}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setShowAuditPopup(prev => !prev)}
+              onClick={() => { if (canOpenAuditPopup) setShowAuditPopup(prev => !prev) }}
               title={
-                language === 'ru'
-                  ? 'Нажмите для просмотра деталей проверки маршрута'
-                  : language === 'en'
-                    ? 'Click to view route audit breakdown'
-                    : 'Click pentru detalii verificare traseu'
+                canOpenAuditPopup
+                  ? (language === 'ru'
+                    ? 'Нажмите для просмотра деталей проверки маршрута'
+                    : language === 'en'
+                      ? 'Click to view route audit breakdown'
+                      : 'Click pentru detalii verificare traseu')
+                  : undefined
               }
-              className={`h-[24px] px-2 rounded-full text-[11px] font-medium border inline-flex items-center gap-1 cursor-pointer transition-colors ${
+              className={`h-[24px] px-2 rounded-full text-[11px] font-medium border inline-flex items-center gap-1 ${canOpenAuditPopup ? 'cursor-pointer' : 'cursor-default'} transition-colors ${
                 routeInfo.auditStatus === 'suboptimal'
                   ? 'bg-rose-500/12 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-500/25'
                   : routeInfo.auditStatus === 'minor_detour'
                     ? 'bg-amber-500/12 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/25'
-                    : 'bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
+                    : routeInfo.auditStatus === 'no_gps'
+                      ? 'bg-slate-500/12 text-slate-600 dark:text-slate-300 border-slate-500/25'
+                      : 'bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
               }`}
             >
               {routeInfo.auditStatus === 'suboptimal' ? (
@@ -949,7 +1015,7 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
         </div>
 
         {/* POP-UP MIC EXPLICATIV LA CLICK PE ALERTA DIN HEADER */}
-        {showAuditPopup && (
+        {showAuditPopup && canOpenAuditPopup && (
           <div className={`px-3.5 py-2.5 border-b text-[11px] leading-snug shrink-0 ${
             routeInfo.auditStatus === 'suboptimal'
               ? (isDark ? 'bg-rose-950/70 border-rose-800/50 text-rose-100' : 'bg-rose-50 border-rose-200/80 text-rose-950')
@@ -1084,10 +1150,10 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
                 <MapPin size={11} className="shrink-0" />
                 <span>
                   {language === 'ru'
-                    ? 'GPS клиента не передаётся платформой (показан ресторан)'
+                    ? `${providerDisplayName} не предоставляет адрес клиента (показан ресторан)`
                     : language === 'en'
-                      ? 'Customer GPS withheld by platform (showing restaurant)'
-                      : 'GPS client netransmis de platformă (afișat restaurantul)'}
+                      ? `${providerDisplayName} does not provide customer address (showing restaurant)`
+                      : `${providerDisplayName} nu oferă adresa clientului (afișat restaurantul)`}
                 </span>
               </span>
             ) : (
@@ -1106,10 +1172,12 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
                   }`}></span>
                   <span>{doneLegend}</span>
                 </span>
-                <span className="flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
-                  <span className="w-3.5 h-0 inline-block" style={{ borderTop: '2.5px dashed #ef4444' }}></span>
-                  <span>{remLegend}</span>
-                </span>
+                {!routeInfo.isDelivered && (
+                  <span className="flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
+                    <span className="w-3.5 h-0 inline-block" style={{ borderTop: '2.5px dashed #ef4444' }}></span>
+                    <span>{remLegend}</span>
+                  </span>
+                )}
               </>
             )}
           </div>
@@ -1129,7 +1197,7 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
           </span>
 
           <span className="tabular-nums text-[10.5px] font-semibold text-[#047857] dark:text-[#10B981] bg-[#047857]/10 px-2 py-0.5 rounded-full inline-flex items-center gap-1 shrink-0">
-            <Bike size={11} className="shrink-0" />
+            {routeInfo.isDelivered ? <CheckCircle2 size={11} className="shrink-0" /> : <Bike size={11} className="shrink-0" />}
             <span>
               {isMissingClientAddress
                 ? (language === 'ru' ? 'Без GPS клиента' : language === 'en' ? 'No client GPS' : 'Fără GPS client')
@@ -1158,7 +1226,7 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
           </span>
         </div>
 
-        {/* Rând unic compact: Comparație Optim vs. Curier */}
+        {/* Rând unic compact: Comparație Optim vs. Curier (fără valori inventate când platforma nu trimite GPS/timp curier) */}
         <div className={`mt-2 px-2.5 py-1.5 rounded-[10px] border text-[10.5px] font-medium flex items-center justify-between gap-2 flex-wrap ${
           routeInfo.auditStatus === 'suboptimal'
             ? (isDark ? 'bg-rose-950/25 border-rose-800/40 text-rose-200' : 'bg-rose-50/70 border-rose-200/70 text-rose-900')
@@ -1166,29 +1234,51 @@ export default function OrderLiveRouteMap({ order, isDark = false, language = 'r
               ? (isDark ? 'bg-amber-950/25 border-amber-800/40 text-amber-200' : 'bg-amber-50/70 border-amber-200/70 text-amber-900')
               : (isDark ? 'bg-white/[0.04] border-white/[0.07] text-slate-300' : 'bg-[#F5F6F9] border-black/[0.06] text-slate-700')
         }`}>
-          <span className="tabular-nums">
-            {language === 'ru' ? 'Оптимум:' : language === 'en' ? 'Optimal:' : 'Optim:'}{' '}
-            <strong className="text-slate-900 dark:text-white">{routeInfo.distanceKm} {kmWord} (~{routeInfo.driveMin}{shortMin})</strong>
-          </span>
+          {isMissingClientAddress ? (
+            <span className="text-slate-600 dark:text-slate-300">
+              {routeInfo.isDelivered
+                ? (language === 'ru'
+                  ? `${providerDisplayName} не предоставляет адрес клиента и маршрут (GDPR) · закрыт в iiko в ${routeInfo.estArrTime}`
+                  : language === 'en'
+                    ? `${providerDisplayName} does not provide customer address or route (GDPR) · closed in iiko at ${routeInfo.estArrTime}`
+                    : `${providerDisplayName} nu oferă adresa clientului și traseul (GDPR) · închis în iiko la ${routeInfo.estArrTime}`)
+                : (language === 'ru'
+                  ? `${providerDisplayName} не предоставляет адрес клиента и маршрут курьера (GDPR)`
+                  : language === 'en'
+                    ? `${providerDisplayName} does not provide customer address or courier route (GDPR)`
+                    : `${providerDisplayName} nu oferă adresa clientului și traseul curierului (GDPR)`)}
+            </span>
+          ) : (
+            <>
+              <span className="tabular-nums">
+                {language === 'ru' ? 'Оптимум:' : language === 'en' ? 'Optimal:' : 'Optim:'}{' '}
+                <strong className="text-slate-900 dark:text-white">{routeInfo.distanceKm} {kmWord} (~{routeInfo.driveMin}{shortMin})</strong>
+              </span>
 
-          <span className="tabular-nums">
-            {language === 'ru' ? 'Курьер:' : language === 'en' ? 'Courier:' : 'Curier:'}{' '}
-            <strong className={routeInfo.auditStatus === 'suboptimal' ? 'text-rose-500' : routeInfo.auditStatus === 'minor_detour' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}>
-              ~{routeInfo.actualKm} {kmWord} ({routeInfo.actualCourierMin}{shortMin})
-            </strong>
-          </span>
+              <span className="tabular-nums">
+                {language === 'ru' ? 'Курьер:' : language === 'en' ? 'Courier:' : 'Curier:'}{' '}
+                <strong className={routeInfo.auditStatus === 'suboptimal' ? 'text-rose-500' : routeInfo.auditStatus === 'minor_detour' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                  {routeInfo.actualCourierMin !== null ? `${routeInfo.actualCourierMin}${shortMin}` : '—'}
+                </strong>
+              </span>
 
-          <span className="tabular-nums">
-            {routeInfo.extraCourierMin > 0 ? (
-              <strong className={routeInfo.extraCourierMin >= 10 ? 'text-rose-500' : 'text-amber-600 dark:text-amber-400'}>
-                +{routeInfo.extraCourierMin}{shortMin} (+{routeInfo.extraKm}{kmWord})
-              </strong>
-            ) : (
-              <strong className="text-emerald-600 dark:text-emerald-400">
-                {language === 'ru' ? 'Без отклонений' : language === 'en' ? 'On route (0m)' : 'Fără ocolire'}
-              </strong>
-            )}
-          </span>
+              <span className="tabular-nums">
+                {routeInfo.actualCourierMin === null ? (
+                  <strong className="text-slate-600 dark:text-slate-300">
+                    {language === 'ru' ? 'Закрыт в iiko' : language === 'en' ? 'Closed in iiko' : 'Închis în iiko'}
+                  </strong>
+                ) : routeInfo.extraCourierMin > 0 ? (
+                  <strong className={routeInfo.extraCourierMin >= 10 ? 'text-rose-500' : 'text-amber-600 dark:text-amber-400'}>
+                    +{routeInfo.extraCourierMin}{shortMin}
+                  </strong>
+                ) : (
+                  <strong className="text-emerald-600 dark:text-emerald-400">
+                    {language === 'ru' ? 'В норме (0м)' : language === 'en' ? 'On time (0m)' : 'În grafic (0m)'}
+                  </strong>
+                )}
+              </span>
+            </>
+          )}
         </div>
       </div>
       </div>

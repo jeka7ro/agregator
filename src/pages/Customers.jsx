@@ -7,7 +7,7 @@ import { getApiUrl, fetchJsonDedup } from '../lib/api'
 import PlatformLogo from '../components/PlatformLogo'
 import BrandAvatar from '../components/BrandAvatar'
 import OrderDetailsModal from '../components/OrderDetailsModal'
-import { parseDeliveryAddress, getCityDisplayName } from '../lib/orderUtils'
+import { parseDeliveryAddress, getCityDisplayName, maskCustomerName, maskPhone, isPersonalCustomerName } from '../lib/orderUtils'
 import { exportSheetsToExcel } from '../lib/excelExport'
 import { getProductImage } from '../lib/productImages'
 import {
@@ -32,6 +32,8 @@ import {
   ChevronRight,
   Star,
   Eye,
+  EyeOff,
+  ShieldCheck,
   Receipt,
   Edit3,
   MessageSquare,
@@ -43,6 +45,7 @@ export default function Customers() {
   const { isDark } = useTheme()
   const { language } = useLanguage()
   const { user, canAccessCity, canAccessBrand, hasScopeRestrictions } = useAuth()
+  const isAdmin = user?.role === 'admin'
   const [searchParams, setSearchParams] = useSearchParams()
   const fetchReqIdRef = useRef(0)
   const isMountedRef = useRef(true)
@@ -105,6 +108,21 @@ export default function Customers() {
   const [showEditPanel, setShowEditPanel] = useState(false)
   const [selectedOrderModal, setSelectedOrderModal] = useState(null)
   const [lightboxPhoto, setLightboxPhoto] = useState(null)
+  // GDPR Masking — mascat implicit pentru TOATE rolurile; deblocare pe click EXCLUSIV pentru Admin
+  const [unmaskedCustomerIds, setUnmaskedCustomerIds] = useState(() => new Set())
+  const [revealModalPii, setRevealModalPii] = useState(false)
+
+  const toggleUnmaskCustomer = useCallback((custId, e) => {
+    e?.stopPropagation()
+    if (!isAdmin) return
+    setUnmaskedCustomerIds(prev => {
+      const next = new Set(prev)
+      if (next.has(custId)) next.delete(custId)
+      else next.add(custId)
+      return next
+    })
+  }, [isAdmin])
+
   const [editForm, setEditForm] = useState({
     name: '',
     phone: '',
@@ -118,6 +136,7 @@ export default function Customers() {
 
   const closeCustomerModal = useCallback(() => {
     setSelectedCustomer(null)
+    setRevealModalPii(false)
     if (searchParams.has('open') || searchParams.has('search')) {
       const next = new URLSearchParams(searchParams)
       next.delete('open')
@@ -131,6 +150,7 @@ export default function Customers() {
   const openCustomerModal = useCallback((cust, openEdit = false) => {
     if (!cust) return
     setSelectedCustomer(cust)
+    setRevealModalPii(false)
     setShowEditPanel(Boolean(openEdit))
     setEditForm({
       name: cust.name || '',
@@ -390,8 +410,8 @@ export default function Customers() {
         const parsed = parseDeliveryAddress(c.address || '', 'ro')
         return {
           'Nr': idx + 1,
-          'Nume Client': c.name || '',
-          'Telefon': c.phone || '',
+          'Nume Client': isAdmin ? (c.name || '') : maskCustomerName(c.name || ''),
+          'Telefon': isAdmin ? (c.phone || '') : maskPhone(c.phone || ''),
           'Tip Telefon': c.is_direct_phone ? 'Mobil Direct' : 'Centrală Agregator',
           'Oraș': c.city || '',
           'Strada': parsed.streetAddress || '',
@@ -844,6 +864,11 @@ export default function Customers() {
                   const primaryBrand = (cust.brands || [])[0] || 'Roll Master'
                   const revCount = cust.reviews_count || (cust.reviews || []).length || 0
                   const hasNegRev = cust.has_negative_review || (cust.reviews || []).some(r => r.sentiment === 'negative')
+                  const isRowRevealed = isAdmin && unmaskedCustomerIds.has(cust.id)
+                  const rawCustName = cust.name || txt('Client Livrare', 'Клиент доставки', 'Delivery Customer')
+                  const shownCustName = isRowRevealed ? rawCustName : maskCustomerName(rawCustName)
+                  const shownCustPhone = cust.phone ? (isRowRevealed ? cust.phone : maskPhone(cust.phone)) : ''
+                  const canRevealRow = isAdmin && (isPersonalCustomerName(rawCustName) || Boolean(cust.phone))
 
                   return (
                     <tr
@@ -859,20 +884,37 @@ export default function Customers() {
                         {startIndex + idx + 1}
                       </td>
 
-                      {/* Col 2: Client Name & VIP/Repeat Badge */}
-                      <td className="py-2 px-2.5 w-48 max-w-[200px]">
+                      {/* Col 2: Client Name (GDPR masked) & VIP/Repeat Badge */}
+                      <td className="py-2 px-2.5 w-48 max-w-[215px]">
                         <div className="flex items-center gap-1.5 min-w-0">
                           {cust.avatar_url ? (
                             <img
                               src={cust.avatar_url}
-                              alt={cust.name}
+                              alt="Client"
                               referrerPolicy="no-referrer"
                               className="w-5 h-5 rounded-full object-cover shrink-0 border border-slate-300 dark:border-slate-700"
                             />
                           ) : null}
                           <span className="font-bold text-slate-900 dark:text-white truncate">
-                            {cust.name || txt('Client Livrare', 'Клиент доставки', 'Delivery Customer')}
+                            {shownCustName}
                           </span>
+                          {canRevealRow && (
+                            <button
+                              type="button"
+                              onClick={(e) => toggleUnmaskCustomer(cust.id, e)}
+                              className={`p-0.5 rounded transition-colors cursor-pointer shrink-0 ${
+                                isRowRevealed
+                                  ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
+                                  : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+                              }`}
+                              aria-label={isRowRevealed ? 'Hide customer PII' : 'Reveal customer PII'}
+                              title={isRowRevealed
+                                ? txt('Ascunde datele clientului (GDPR)', 'Скрыть данные клиента (GDPR)', 'Hide customer PII (GDPR)')
+                                : txt('Afișează nume și telefon (Admin)', 'Показать имя и телефон (Админ)', 'Reveal name & phone (Admin)')}
+                            >
+                              {isRowRevealed ? <EyeOff size={11.5} /> : <Eye size={11.5} />}
+                            </button>
+                          )}
                           {isVip && (
                             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-black bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">
                               <Star size={9} />
@@ -893,23 +935,25 @@ export default function Customers() {
                         )}
                       </td>
 
-                      {/* Col 3: Phone */}
+                      {/* Col 3: Phone (GDPR masked) */}
                       <td className="py-2 px-2.5 w-36 whitespace-nowrap">
                         {cust.phone ? (
                           <div>
                             <div className="flex items-center gap-1.5">
                               <Phone size={11} className={cust.is_direct_phone ? 'text-emerald-500 shrink-0' : 'text-slate-400 shrink-0'} />
                               <span className="tabular-nums font-bold text-slate-800 dark:text-slate-200 text-xs">
-                                {cust.phone}
+                                {shownCustPhone}
                               </span>
-                              <button
-                                type="button"
-                                onClick={(e) => handleCopyPhone(e, cust.id, cust.phone)}
-                                className="p-0.5 rounded text-slate-400 hover:text-emerald-500 cursor-pointer"
-                                title={txt('Copiază numărul', 'Скопировать номер', 'Copy phone')}
-                              >
-                                {copiedId === cust.id ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
-                              </button>
+                              {isRowRevealed && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleCopyPhone(e, cust.id, cust.phone)}
+                                  className="p-0.5 rounded text-slate-400 hover:text-emerald-500 cursor-pointer"
+                                  title={txt('Copiază numărul', 'Скопировать номер', 'Copy phone')}
+                                >
+                                  {copiedId === cust.id ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                                </button>
+                              )}
                             </div>
                             <span className={`inline-block text-[9px] font-bold px-1.5 py-0.2 rounded mt-0.5 ${
                               cust.is_direct_phone
@@ -1209,7 +1253,14 @@ export default function Customers() {
       </div>
 
       {/* ─── 4. DOSAR COMPLET CLIENT 360° (MACOS TAHOE SHEET) ─── */}
-      {selectedCustomer && (
+      {selectedCustomer && (() => {
+        const isModalRevealed = isAdmin && revealModalPii
+        const canRevealModalCust = isAdmin && (isPersonalCustomerName(selectedCustomer.name) || Boolean(selectedCustomer.phone))
+        const modalDisplayName = isModalRevealed ? selectedCustomer.name : maskCustomerName(selectedCustomer.name)
+        const modalDisplayPhone = selectedCustomer.phone
+          ? (isModalRevealed ? selectedCustomer.phone : maskPhone(selectedCustomer.phone))
+          : ''
+        return (
         <div
           role="dialog"
           aria-modal="true"
@@ -1228,20 +1279,22 @@ export default function Customers() {
                 {selectedCustomer.avatar_url ? (
                   <img
                     src={selectedCustomer.avatar_url}
-                    alt={selectedCustomer.name}
+                    alt="Client"
                     referrerPolicy="no-referrer"
                     className="w-10 h-10 rounded-xl object-cover border border-black/10 dark:border-white/15 shrink-0"
                   />
                 ) : (
                   <div className="w-10 h-10 rounded-xl bg-[#047857]/12 text-[#047857] dark:text-[#10B981] flex items-center justify-center font-semibold text-sm shrink-0">
-                    {String(selectedCustomer.name || 'C').slice(0, 2).toUpperCase()}
+                    {isModalRevealed
+                      ? String(selectedCustomer.name || 'C').slice(0, 2).toUpperCase()
+                      : `${String(selectedCustomer.name || 'C').slice(0, 1).toUpperCase()}•`}
                   </div>
                 )}
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-[16px] font-semibold tracking-tight text-slate-900 dark:text-white truncate">
-                      {selectedCustomer.name}
+                      {modalDisplayName}
                     </h3>
                     <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#047857]/12 text-[#047857] dark:text-[#10B981]">
                       {getCityDisplayName(selectedCustomer.city || '—')}
@@ -1261,10 +1314,20 @@ export default function Customers() {
                   </div>
 
                   <div className="flex items-center gap-3 mt-0.5 text-[12px] text-slate-500 dark:text-slate-400 flex-wrap tabular-nums">
-                    {selectedCustomer.phone && (
+                    {modalDisplayPhone && (
                       <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-200">
                         <Phone size={11} className="text-[#047857] dark:text-[#10B981]" />
-                        <span>{selectedCustomer.phone}</span>
+                        <span>{modalDisplayPhone}</span>
+                        {isModalRevealed && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleCopyPhone(e, selectedCustomer.id, selectedCustomer.phone)}
+                            className="p-0.5 rounded text-slate-400 hover:text-emerald-500 cursor-pointer"
+                            title={txt('Copiază numărul', 'Скопировать номер', 'Copy phone')}
+                          >
+                            {copiedId === selectedCustomer.id ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                          </button>
+                        )}
                         <span className="text-[11px] text-slate-400">
                           ({selectedCustomer.is_direct_phone ? txt('Mobil Direct', 'Прямой моб.', 'Direct Mobile') : txt('Centrală Agregator', 'Колл-центр', 'Aggregator Proxy')})
                         </span>
@@ -1276,6 +1339,33 @@ export default function Customers() {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                {canRevealModalCust ? (
+                  <button
+                    type="button"
+                    onClick={() => setRevealModalPii(prev => !prev)}
+                    className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer border ${
+                      isModalRevealed
+                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
+                        : 'bg-black/[0.04] dark:bg-white/[0.08] border-black/[0.08] dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
+                    }`}
+                    title={isModalRevealed
+                      ? txt('Ascunde numele și telefonul (GDPR)', 'Скрыть имя и телефон (GDPR)', 'Hide name & phone (GDPR)')
+                      : txt('Afișează numele și telefonul (doar Admin)', 'Показать имя и телефон (только Админ)', 'Reveal name & phone (Admin only)')}
+                  >
+                    {isModalRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
+                    <span>{isModalRevealed
+                      ? txt('Ascunde GDPR', 'Скрыть GDPR', 'Hide GDPR')
+                      : txt('Afișează Date', 'Показать данные', 'Reveal PII')}</span>
+                  </button>
+                ) : (
+                  <span
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-black/[0.05] dark:bg-white/[0.08] text-slate-500 dark:text-slate-400"
+                    title={txt('Protejat GDPR (acces doar Admin)', 'Защищено GDPR (доступно только Админу)', 'GDPR Protected (Admin only)')}
+                  >
+                    <ShieldCheck size={12} /> GDPR
+                  </span>
+                )}
+
                 <button
                   type="button"
                   onClick={() => setShowEditPanel(prev => !prev)}
@@ -1365,33 +1455,46 @@ export default function Customers() {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
-                        {txt('Nume Client', 'Имя Клиента', 'Customer Name')}
-                      </label>
-                      <input
-                        type="text"
-                        value={editForm.name}
-                        onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
-                        className={`w-full px-3 py-2 rounded-xl border text-xs font-semibold outline-none ${
-                          isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-                        }`}
-                      />
-                    </div>
+                    {isModalRevealed ? (
+                      <>
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                            {txt('Nume Client', 'Имя Клиента', 'Customer Name')}
+                          </label>
+                          <input
+                            type="text"
+                            value={editForm.name}
+                            onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
+                            className={`w-full px-3 py-2 rounded-xl border text-xs font-semibold outline-none ${
+                              isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+                            }`}
+                          />
+                        </div>
 
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
-                        {txt('Telefon', 'Телефон', 'Phone')}
-                      </label>
-                      <input
-                        type="text"
-                        value={editForm.phone}
-                        onChange={e => setEditForm(prev => ({ ...prev, phone: e.target.value }))}
-                        className={`w-full px-3 py-2 rounded-xl border text-xs tabular-nums font-bold outline-none ${
-                          isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-                        }`}
-                      />
-                    </div>
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                            {txt('Telefon', 'Телефон', 'Phone')}
+                          </label>
+                          <input
+                            type="text"
+                            value={editForm.phone}
+                            onChange={e => setEditForm(prev => ({ ...prev, phone: e.target.value }))}
+                            className={`w-full px-3 py-2 rounded-xl border text-xs tabular-nums font-bold outline-none ${
+                              isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+                            }`}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="sm:col-span-2 px-3 py-2 rounded-xl border border-black/[0.06] dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03] text-[11.5px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                        <ShieldCheck size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>
+                          {isAdmin
+                            ? txt('Numele și telefonul sunt mascate GDPR. Apasă „Afișează Date” din antet pentru a le vedea sau edita.', 'Имя и телефон скрыты по GDPR. Нажмите «Показать данные» в шапке для просмотра или редактирования.', 'Name and phone are GDPR-masked. Click "Reveal PII" in the header to view or edit them.')
+                            : txt('Numele și telefonul sunt protejate GDPR și vizibile exclusiv rolului Admin. Poți edita notele CRM și statusul VIP.', 'Имя и телефон защищены GDPR и доступны только роли Админ. Вы можете редактировать CRM-заметки и статус VIP.', 'Name and phone are GDPR-protected (Admin only). You can still edit CRM notes and VIP status.')}
+                        </span>
+                      </div>
+                    )}
 
                     <div>
                       <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
@@ -1811,7 +1914,8 @@ export default function Customers() {
             </div>
           </div>
         </div>
-      )}
+        )
+      })()}
 
       {/* ─── 5. MODAL BON COMPLET IIKO (OrderDetailsModal) ─── */}
       <OrderDetailsModal

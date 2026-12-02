@@ -910,15 +910,15 @@ export default function Reputation() {
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/12 text-[11.5px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
               <PlatformLogo platform="glovo" size={12} />
-              {reviewsData.kpis?.avg_glovo_rating || reviewsData.kpis?.avg_glovo || 9.8}
+              {reviewsData.kpis?.avg_glovo_rating ?? reviewsData.kpis?.avg_glovo ?? '—'}
             </span>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/12 text-[11.5px] font-semibold text-sky-700 dark:text-sky-300 tabular-nums">
               <PlatformLogo platform="wolt" size={12} />
-              {reviewsData.kpis?.avg_wolt_rating || reviewsData.kpis?.avg_wolt || 9.7}
+              {reviewsData.kpis?.avg_wolt_rating ?? reviewsData.kpis?.avg_wolt ?? '—'}
             </span>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/12 text-[11.5px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
               <PlatformLogo platform="bolt" size={12} />
-              {reviewsData.kpis?.avg_bolt_rating || reviewsData.kpis?.avg_bolt || 4.8}
+              {reviewsData.kpis?.avg_bolt_rating ?? reviewsData.kpis?.avg_bolt ?? '—'}
             </span>
           </div>
         </div>

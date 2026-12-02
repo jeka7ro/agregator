@@ -400,6 +400,105 @@ html.dark option {
   box-shadow: var(--apple-glass-shadow), inset 0 1px 0 var(--apple-glass-specular);
 }
 
+/* ============================================================================
+   Apple Maps Liquid Glass Zoom Controls (Leaflet Override)
+   HIG: liquid-glass.md › Functional layer + buttons.md › Press state & targets
+   ============================================================================ */
+.leaflet-container .leaflet-control-zoom.leaflet-bar {
+  border: 0.5px solid var(--apple-glass-border) !important;
+  border-radius: 9999px !important;
+  padding: 3px !important;
+  background-color: var(--apple-glass-bar) !important;
+  backdrop-filter: blur(28px) saturate(195%);
+  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  box-shadow: var(--apple-toolbar-shadow) !important;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.leaflet-container .leaflet-control-zoom.leaflet-bar a {
+  width: 28px !important;
+  height: 28px !important;
+  line-height: 28px !important;
+  border-radius: 9999px !important;
+  border: none !important;
+  background: transparent !important;
+  color: #1D1D1F !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif !important;
+  font-size: 16px !important;
+  font-weight: 500 !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 140ms ease, transform 120ms ease, color 140ms ease;
+}
+
+.leaflet-container .leaflet-control-zoom.leaflet-bar a:hover {
+  background-color: rgba(0, 0, 0, 0.07) !important;
+}
+
+.leaflet-container .leaflet-control-zoom.leaflet-bar a:active {
+  transform: scale(0.92);
+  background-color: rgba(0, 0, 0, 0.12) !important;
+}
+
+.leaflet-container .leaflet-control-zoom.leaflet-bar a:focus-visible {
+  outline: 2px solid #047857;
+  outline-offset: -2px;
+}
+
+.leaflet-container .leaflet-control-zoom.leaflet-bar a.leaflet-disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+html.dark .leaflet-container .leaflet-control-zoom.leaflet-bar a {
+  color: #F5F5F7 !important;
+}
+
+html.dark .leaflet-container .leaflet-control-zoom.leaflet-bar a:hover {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+html.dark .leaflet-container .leaflet-control-zoom.leaflet-bar a:active {
+  background-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+.leaflet-container .leaflet-control-zoom-in::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -1px;
+  height: 0.5px;
+  background: var(--apple-separator);
+  pointer-events: none;
+}
+
+.leaflet-container .leaflet-control-zoom-in {
+  position: relative;
+}
+
+.leaflet-container .leaflet-control-attribution {
+  background: var(--apple-glass-bar) !important;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  color: #6E6E73 !important;
+  font-size: 9.5px !important;
+  padding: 2px 7px !important;
+  border-top-left-radius: 8px;
+}
+
+html.dark .leaflet-container .leaflet-control-attribution {
+  color: #98989D !important;
+}
+
+html.dark .leaflet-container .leaflet-control-attribution a {
+  color: #AEAEB2 !important;
+}
+
 .apple-app-canvas {
   background: var(--apple-canvas-mesh);
 }
@@ -597,6 +696,8 @@ tbody td {
   .apple-glass-popover,
   .apple-sheet-header,
   .apple-sheet-backdrop,
+  .leaflet-container .leaflet-control-zoom.leaflet-bar,
+  .leaflet-container .leaflet-control-attribution,
   [class*="backdrop-blur"],
   thead th {
     backdrop-filter: none !important;

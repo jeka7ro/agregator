@@ -273,7 +273,7 @@ export async function refreshCatalogCache() {
       synonyms: [it.name.toLowerCase()],
       brand: it.brand_name || 'All',
       image: it.image_url,
-      description: `Preparat oficial sincronizat din nomenclatorul iiko (${it.category || 'Meniu'}).`,
+      description: null,
       ingredients: null
     }))
 
@@ -289,11 +289,16 @@ export async function refreshCatalogCache() {
 // Initial cache load
 refreshCatalogCache()
 
+const NON_FOOD_SERVICE_RX = /\b(ambalaj|service\s*fee|servicefee|minimum\s*basket|minimumbasketsurcharge|small\s*order|wolt_small_order|surcharge|delivery|livrare|garantie\s*sgr|\bsgr\b|punga|tacamuri|bete\s*sushi|servetele)\b/i
+
 /**
  * Match a raw product name to its official iiko photo and metadata
  */
 export function matchProductImage(rawName, brandHint = '') {
   if (!rawName) return null
+  if (NON_FOOD_SERVICE_RX.test(String(rawName))) {
+    return { image: null, description: null, ingredients: null }
+  }
   if (catalogCache.length === 0) {
     catalogCache = [...SYRVE_SEEDS]
   }
@@ -301,11 +306,14 @@ export function matchProductImage(rawName, brandHint = '') {
   const cleanRaw = normalizeName(rawName)
   const rawLower = rawName.toLowerCase().replace(/^(?:p_|pw_|rm_|sm_|ik_|ls_|[a-z0-9]{1,3}_)\s*/i, '').trim()
   const bHintLow = String(brandHint || '').toLowerCase()
-  const isSushiBrand = bHintLow.includes('roll') || bHintLow.includes('sushi') || bHintLow.includes('love') || String(rawName || '').toLowerCase().startsWith('p_')
+  const rawPrefixLow = String(rawName || '').toLowerCase()
+  const isNonSmashBrand = bHintLow.includes('roll') || bHintLow.includes('sushi') || bHintLow.includes('love') || bHintLow.includes('poki') || bHintLow.includes('ikura') || rawPrefixLow.startsWith('p_') || rawPrefixLow.startsWith('pw_')
+  const isSmashOrCrunchBrand = (bHintLow.includes('smash') || bHintLow.includes('crunch')) && !isNonSmashBrand
   const isIncompatibleBrandEntry = (entry) => {
     if (!entry) return false
     const imgStr = String(entry.image || '')
-    if (isSushiBrand && (entry.brand === 'Smash Me' || imgStr.includes('/7601594/'))) return true
+    if (isNonSmashBrand && (entry.brand === 'Smash Me' || imgStr.includes('/7601594/'))) return true
+    if (isSmashOrCrunchBrand && (imgStr.includes('/3774906/') || imgStr.includes('/3497474/') || imgStr.includes('/4520493/'))) return true
     if (imgStr.includes('e0d7070d-43d4-4195-bf79-a4488e2a9909') && !rawLower.includes('sos teriyaki 25')) return true
     return false
   }
@@ -398,12 +406,16 @@ export function enrichOrderItems(items = [], brandHint = '') {
   if (!Array.isArray(items)) return items
 
   const bHintLow = String(brandHint || '').toLowerCase()
-  return items.map((it, idx) => {
+  return items.map((it) => {
     const pName = it.name || it.product_name || ''
-    const isSushiBrand = bHintLow.includes('roll') || bHintLow.includes('sushi') || bHintLow.includes('love') || String(pName).toLowerCase().startsWith('p_')
-    // If it already has an authentic image URL (and not a misassigned Smash Me /7601594/ image on a Sushi item), keep it
-    if (it.image && it.image.startsWith('http') && !(isSushiBrand && it.image.includes('/7601594/'))) {
-      return it
+    const pLow = String(pName).toLowerCase()
+    if (NON_FOOD_SERVICE_RX.test(pLow)) {
+      return { ...it, image: null, imageUrl: null, description: null, ingredients: null }
+    }
+    const isNonSmashBrand = bHintLow.includes('roll') || bHintLow.includes('sushi') || bHintLow.includes('love') || bHintLow.includes('poki') || bHintLow.includes('ikura') || pLow.startsWith('p_') || pLow.startsWith('pw_')
+    // If it already has an authentic image URL (and not a misassigned Smash Me /7601594/ image on a non-Smash item), keep it
+    if (it.image && it.image.startsWith('http') && !(isNonSmashBrand && it.image.includes('/7601594/'))) {
+      return { ...it, description: null }
     }
 
     const matched = matchProductImage(pName, brandHint)
@@ -413,11 +425,11 @@ export function enrichOrderItems(items = [], brandHint = '') {
         ...it,
         image: matched.image,
         imageUrl: matched.image,
-        description: it.description || matched.description || null,
-        ingredients: it.ingredients || matched.ingredients || null
+        description: null,
+        ingredients: it.ingredients || null
       }
     }
 
-    return it
+    return { ...it, description: null }
   })
 }

@@ -15,6 +15,7 @@ import customersService from '../../workers/src/services/customers-service.js'
 import { usersService } from '../../workers/src/services/users-service.js'
 import { runFullLivePlatformScan, sendTelegramStopAlert, isRestaurantWorkingNow } from '../../lib/live-platform-checkers.js'
 import { resolveExactKitchen } from '../../lib/restaurant-locations.js'
+import { auditSingleRestaurantMenu, loadProductHistoryRegistry, lookupSyrveProductInfo } from '../../lib/menu-audit.js'
 
 const fastWithTimeout = (promise, ms = 1400) => Promise.race([
   promise,
@@ -1742,6 +1743,89 @@ export default async (req, context) => {
       }
     }
 
+    // 9c. Live Menu Audit (Glovo + Wolt vs iiko nomenclature & stop-list) + Product History Timeline (1:1 parity with Express)
+    if (path === '/monitoring/menu-audit' && req.method === 'GET') {
+      const restaurantId = String(url.searchParams.get('restaurantId') || '').trim()
+      const forceRefresh = url.searchParams.get('refresh') === '1' || url.searchParams.get('refresh') === 'true'
+      if (!restaurantId) {
+        return new Response(JSON.stringify({ success: false, error: 'restaurantId is required' }), { status: 400, headers: CORS_HEADERS })
+      }
+      try {
+        let restaurant = null
+        try {
+          const { data } = await fastWithTimeout(supabase.from('restaurants').select('*').eq('id', restaurantId).maybeSingle(), 2000)
+          if (data) restaurant = data
+        } catch (_) { }
+        if (!restaurant) {
+          const allRests = Array.isArray(restaurantsCacheStatic) ? restaurantsCacheStatic : (restaurantsCacheStatic?.restaurants || [])
+          restaurant = allRests.find(r => r.id === restaurantId) || null
+        }
+        if (!restaurant) {
+          return new Response(JSON.stringify({ success: false, error: 'Restaurant not found' }), { status: 404, headers: CORS_HEADERS })
+        }
+        if (!forceRefresh) {
+          const reg = await loadProductHistoryRegistry(supabase)
+          const snap = reg.snapshots?.[restaurantId]?.snapshot
+          if (snap) {
+            const hist = (reg.events || []).filter(e => e.restaurant_id === restaurantId).slice(0, 60)
+            return new Response(JSON.stringify({ success: true, cached: true, ...snap, history: hist }), { status: 200, headers: CORS_HEADERS })
+          }
+        }
+        const audit = await auditSingleRestaurantMenu({
+          restaurant,
+          storeMap: platformStoreMapStatic,
+          supabase,
+          persist: true
+        })
+        return new Response(JSON.stringify({ success: true, cached: false, ...audit }), { status: 200, headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' } })
+      } catch (err) {
+        return new Response(JSON.stringify({ success: false, error: err.message }), { status: 500, headers: CORS_HEADERS })
+      }
+    }
+
+    if (path === '/monitoring/product-history' && req.method === 'GET') {
+      try {
+        const restaurantId = String(url.searchParams.get('restaurantId') || '').trim()
+        const platform = String(url.searchParams.get('platform') || '').trim().toLowerCase()
+        const onlyOpen = url.searchParams.get('open') === '1'
+        const reg = await loadProductHistoryRegistry(supabase)
+        let events = Array.isArray(reg.events) ? reg.events : []
+        if (restaurantId) events = events.filter(e => e.restaurant_id === restaurantId)
+        if (platform && platform !== 'all') events = events.filter(e => e.platform === platform)
+        if (onlyOpen) events = events.filter(e => !e.ended_at)
+        const summaryByRestaurant = {}
+        for (const [rid, s] of Object.entries(reg.snapshots || {})) {
+          summaryByRestaurant[rid] = {
+            checked_at: s.checked_at,
+            iiko_total: s.iiko_total,
+            iiko_stop_count: s.iiko_stop_count,
+            glovo_missing: s.glovo_missing,
+            glovo_desync: s.glovo_desync,
+            wolt_missing: s.wolt_missing,
+            wolt_desync: s.wolt_desync
+          }
+        }
+        return new Response(JSON.stringify({ success: true, total: events.length, events: events.slice(0, 200), snapshots: summaryByRestaurant }), { status: 200, headers: CORS_HEADERS })
+      } catch (err) {
+        return new Response(JSON.stringify({ success: false, error: err.message }), { status: 500, headers: CORS_HEADERS })
+      }
+    }
+
+    if (path === '/catalog/product-info' && req.method === 'GET') {
+      try {
+        const name = String(url.searchParams.get('name') || '').trim()
+        const brand = String(url.searchParams.get('brand') || '').trim()
+        if (!name) return new Response(JSON.stringify({ success: false, error: 'name is required' }), { status: 400, headers: CORS_HEADERS })
+        const info = await lookupSyrveProductInfo({ name, brand })
+        return new Response(JSON.stringify({ success: true, ...info }), {
+          status: 200,
+          headers: { ...CORS_HEADERS, 'Cache-Control': 'public, max-age=300' }
+        })
+      } catch (err) {
+        return new Response(JSON.stringify({ success: false, error: err.message }), { status: 500, headers: CORS_HEADERS })
+      }
+    }
+
     // 10. Webhooks status & history
     if (path === '/webhooks/status') {
       return new Response(JSON.stringify({
@@ -2418,8 +2502,13 @@ export default async (req, context) => {
         )
         const tDelivered = (rawTimings.isCourierActiveOnWay || rawTimings.isCourierWaitingAtRest || isUnconfirmedLiveCourier) ? null : tDeliveredRaw
 
+        const tCompleteBefore = parseIikoTs(rawTimings.completeBefore)
+        const isScheduledFuture = Boolean(isPreOrder || (tCreated && tCompleteBefore && (tCompleteBefore.getTime() - tCreated.getTime()) > 105 * 60000))
         const realCookMin = (cookStartTs && tCooked) ? Math.max(1, Math.round((tCooked - cookStartTs) / 60000)) : null
-        const realWaitMin = (tCooked && tSended) ? Math.max(0, Math.round((tSended - tCooked) / 60000)) : null
+        const rawWaitMin = (tCooked && tSended) ? Math.max(0, Math.round((tSended - tCooked) / 60000)) : null
+        const realWaitMin = (rawWaitMin !== null && isScheduledFuture && rawWaitMin > 90 && (!tCompleteBefore || tSended.getTime() <= tCompleteBefore.getTime() + 15 * 60000))
+          ? 0
+          : rawWaitMin
         const realDelivMin = (tSended && tDelivered) ? Math.max(0, Math.round((tDelivered - tSended) / 60000)) : null
         const realTotalMin = (cookStartTs && tDelivered) ? Math.max(1, Math.round((tDelivered - cookStartTs) / 60000)) : null
         const isClosedAtHandoff = Boolean(
@@ -2435,7 +2524,7 @@ export default async (req, context) => {
             statusColor = 'emerald'
             deliveredCount++
             kTime = realCookMin !== null ? realCookMin : (realTotalMin || 15)
-            wTime = realWaitMin !== null ? realWaitMin : 0
+            wTime = isInRestaurant ? 0 : (realWaitMin !== null ? realWaitMin : 0)
             dTime = (isInRestaurant || isClosedAtHandoff) ? 0 : (realDelivMin !== null ? realDelivMin : 0)
           } else if (rawTimings.isCourierWaitingAtRest && elapsedMin <= 120) {
             stage = 'ready'
@@ -5075,7 +5164,7 @@ export default async (req, context) => {
       // Fetch live rating_history + active restaurants (fast indexed queries — no heavy platform_sales scan!)
       const [ratingEventsRes, activeRestsRes] = await Promise.allSettled([
         fastWithTimeout(
-          supabase.from('rating_history').select('*').order('recorded_at', { ascending: false }).limit(120),
+          supabase.from('rating_history').select('*').order('recorded_at', { ascending: false }).limit(450),
           1800
         ),
         fastWithTimeout(
@@ -5151,9 +5240,9 @@ export default async (req, context) => {
           negative_count: negCount,
           positive_rate: filtered.length > 0 ? Math.round((posCount / filtered.length) * 100) : 100,
           with_order_count: withOrderCount,
-          avg_glovo_rating: platSums.glovo.c > 0 ? Number((platSums.glovo.s / platSums.glovo.c).toFixed(2)) : 9.69,
-          avg_wolt_rating: platSums.wolt.c > 0 ? Number((platSums.wolt.s / platSums.wolt.c).toFixed(2)) : 7.9,
-          avg_bolt_rating: platSums.bolt.c > 0 ? Number((platSums.bolt.s / platSums.bolt.c).toFixed(2)) : 4.8
+          avg_glovo_rating: platSums.glovo.c > 0 ? Number((platSums.glovo.s / platSums.glovo.c).toFixed(2)) : null,
+          avg_wolt_rating: platSums.wolt.c > 0 ? Number((platSums.wolt.s / platSums.wolt.c).toFixed(2)) : null,
+          avg_bolt_rating: platSums.bolt.c > 0 ? Number((platSums.bolt.s / platSums.bolt.c).toFixed(2)) : null
         }
       }), { status: 200, headers: revHeaders })
     }

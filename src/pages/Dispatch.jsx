@@ -1,26 +1,26 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { 
-  Radio, 
-  RotateCw, 
-  Search, 
-  Clock, 
+import {
+  Radio,
+  RotateCw,
+  Search,
+  Clock,
   Calendar,
-  ChefHat, 
-  Truck, 
-  Bike, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Eye, 
-  X, 
-  Filter, 
-  Store, 
-  MapPin, 
-  Flame, 
-  Phone, 
-  FileText, 
-  Send, 
-  Check, 
+  ChefHat,
+  Truck,
+  Bike,
+  CheckCircle2,
+  AlertTriangle,
+  Eye,
+  X,
+  Filter,
+  Store,
+  MapPin,
+  Flame,
+  Phone,
+  FileText,
+  Send,
+  Check,
   ShoppingBag,
   BellRing,
   ExternalLink,
@@ -45,10 +45,12 @@ import BrandAvatar, { getBrandInfo, cleanRestaurantName } from '../components/Br
 import PlatformLogo from '../components/PlatformLogo'
 import OrderLiveRouteMap from '../components/OrderLiveRouteMap'
 import OrderWeatherBadge from '../components/OrderWeatherBadge'
+import ProductDetailsSheet from '../components/ProductDetailsSheet'
 import RefreshCountdown from '../components/RefreshCountdown'
 import AppleDateRangePicker, { formatYmdRangeDisplay } from '../components/AppleDateRangePicker'
 import { getProductImage } from '../lib/productImages'
-import { getCanonicalCity, getCityDisplayName, maskPhone, maskCustomerName, maskAddress, formatDisplayOrderNumber, parseDeliveryAddress } from '../lib/orderUtils'
+import { getCanonicalCity, getCityDisplayName, maskPhone, maskCustomerName, isPersonalCustomerName, formatDisplayOrderNumber, parseDeliveryAddress } from '../lib/orderUtils'
+import { resolveExactKitchen, isOrderAddressMissingOrPlaceholder } from '../../lib/restaurant-locations'
 
 const AUTHORITATIVE_BRANDS = ['Roll Master', 'Poki Woki', 'Love Sushi', 'Smash Me', 'Crunch']
 
@@ -103,25 +105,25 @@ function getShortPeriodLabel(key, lang) {
 // NOTE: Timestamps stored in DB contain Romanian wall-clock time saved with +00:00 (UTC)
 function parseOrderDateTime(dateStr) {
   if (!dateStr) return { time: '—', date: '', isToday: false, dayStr: '' }
-  
+
   const rawDateStr = String(dateStr).trim()
   const orderDayStr = rawDateStr.slice(0, 10) // 'YYYY-MM-DD'
-  
+
   // Data de azi și de ieri în fusul orar al României
   const todayRo = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Bucharest' })
   const isToday = orderDayStr === todayRo
 
   const d = new Date(dateStr)
   if (isNaN(d.getTime())) return { time: '—', date: '', isToday, dayStr: orderDayStr }
-  
+
   const hh = String(d.getUTCHours()).padStart(2, '0')
   const mm = String(d.getUTCMinutes()).padStart(2, '0')
   const time = `${hh}:${mm}`
-  
+
   const dd = String(d.getUTCDate()).padStart(2, '0')
   const MM = String(d.getUTCMonth() + 1).padStart(2, '0')
   const date = `${dd}.${MM}`
-  
+
   return { time, date, isToday, dayStr: orderDayStr }
 }
 
@@ -163,17 +165,20 @@ function cleanDishLabel(rawName = '') {
 export default function Dispatch() {
   const { isDark } = useTheme()
   const { t, language } = useLanguage()
-  const { canAccessCity, canAccessBrand, canAccessRestaurant, hasScopeRestrictions } = useAuth()
+  const { user, canAccessCity, canAccessBrand, canAccessRestaurant, hasScopeRestrictions } = useAuth()
+  const isAdmin = user?.role === 'admin'
   const navigate = useNavigate()
 
   const openCustomerDossier = (ord, e) => {
     e?.stopPropagation()
+    // Prioritizăm numărul bonului ca să nu expunem niciodată numele/telefonul brut în URL (GDPR)
+    const ordNum = String(ord?.order_number || '').replace(/^#+/, '').trim()
     const cName = String(ord?.customer?.name || '').trim()
     const cPhone = String(ord?.customer?.phone || '').replace(/[^\d+]/g, '')
     const hasRealPhone = cPhone && !cPhone.includes('000000')
-    const query = (cName && !cName.toLowerCase().includes('nespecificat') && !cName.toLowerCase().includes('client') && !cName.toLowerCase().includes('comand'))
-      ? cName
-      : (hasRealPhone ? cPhone : String(ord?.order_number || '').replace(/^#+/, ''))
+    const query = ordNum
+      || (isAdmin && cName && !cName.toLowerCase().includes('nespecificat') && !cName.toLowerCase().includes('client') && !cName.toLowerCase().includes('comand') ? cName : '')
+      || (isAdmin && hasRealPhone ? cPhone : '')
     if (query) {
       navigate(`/customers?search=${encodeURIComponent(query)}&open=1`)
     } else {
@@ -186,14 +191,14 @@ export default function Dispatch() {
     try {
       const p = new URLSearchParams(window.location.search).get('city')
       if (p) return getCanonicalCity(p) || 'all'
-    } catch (_) {}
+    } catch (_) { }
     return 'all'
   })
   const [selectedBrand, setSelectedBrand] = useState(() => {
     try {
       const p = new URLSearchParams(window.location.search).get('brand')
       if (p) return p
-    } catch (_) {}
+    } catch (_) { }
     return 'all'
   })
   const [selectedRestaurantId, setSelectedRestaurantId] = useState('all')
@@ -201,7 +206,7 @@ export default function Dispatch() {
     try {
       const p = new URLSearchParams(window.location.search).get('channel')
       if (p) return p
-    } catch (_) {}
+    } catch (_) { }
     return 'all'
   })
   const [selectedPeriod, setSelectedPeriod] = useState(() => {
@@ -210,7 +215,7 @@ export default function Dispatch() {
       const p = sp.get('period')
       if (p === 'custom' && /^\d{4}-\d{2}-\d{2}$/.test(sp.get('from') || '')) return 'custom'
       if (p) return p
-    } catch (_) {}
+    } catch (_) { }
     return 'today'
   })
   const [customRange, setCustomRange] = useState(() => {
@@ -221,7 +226,7 @@ export default function Dispatch() {
       if (f && /^\d{4}-\d{2}-\d{2}$/.test(f)) {
         return { from: f, to: (tVal && /^\d{4}-\d{2}-\d{2}$/.test(tVal)) ? tVal : f }
       }
-    } catch (_) {}
+    } catch (_) { }
     return null
   })
   const [activeTab, setActiveTab] = useState('all') // 'all', 'cooking', 'ready', 'on_way', 'delivered', 'problems'
@@ -248,7 +253,7 @@ export default function Dispatch() {
         next.delete(key)
       }
       setSearchParams(next, { replace: true })
-    } catch (_) {}
+    } catch (_) { }
   }
 
   const handleCityChange = (city) => {
@@ -283,7 +288,7 @@ export default function Dispatch() {
       next.delete('from')
       next.delete('to')
       setSearchParams(next, { replace: true })
-    } catch (_) {}
+    } catch (_) { }
   }
 
   const handleCustomRangeSelect = ({ from, to }) => {
@@ -298,7 +303,7 @@ export default function Dispatch() {
       next.set('from', from)
       next.set('to', endDay)
       setSearchParams(next, { replace: true })
-    } catch (_) {}
+    } catch (_) { }
   }
 
   const handleResetFilters = () => {
@@ -319,7 +324,7 @@ export default function Dispatch() {
       next.delete('from')
       next.delete('to')
       setSearchParams(next, { replace: true })
-    } catch (_) {}
+    } catch (_) { }
   }
 
   // Sincronizare când filtrele sunt resetate din bara globală (MainLayout) sau prin back/forward
@@ -349,7 +354,7 @@ export default function Dispatch() {
         if (safePeriod !== selectedPeriod) setSelectedPeriod(safePeriod)
         if (customRange) setCustomRange(null)
       }
-    } catch (_) {}
+    } catch (_) { }
   }, [searchParams])
 
   useEffect(() => {
@@ -368,12 +373,13 @@ export default function Dispatch() {
     return () => window.removeEventListener('global-reset-filters', onGlobalReset)
   }, [])
 
-  // GDPR Protection State (disabled by default for operational visibility)
-  const [gdprMasked, setGdprMasked] = useState(false)
-  const [unmaskedRows, setUnmaskedRows] = useState(new Set())
+  // GDPR Protection State — mascat implicit pentru TOATE rolurile; deblocare pe click EXCLUSIV pentru Admin
+  const [unmaskedRows, setUnmaskedRows] = useState(() => new Set())
+  const [modalPiiRevealed, setModalPiiRevealed] = useState(false)
 
   const toggleUnmaskRow = (orderId, e) => {
     e?.stopPropagation()
+    if (!isAdmin) return
     setUnmaskedRows(prev => {
       const next = new Set(prev)
       if (next.has(orderId)) next.delete(orderId)
@@ -384,6 +390,11 @@ export default function Dispatch() {
 
   // Modal comanda selectata
   const [selectedOrder, setSelectedOrder] = useState(null)
+  const [selectedProductItem, setSelectedProductItem] = useState(null)
+
+  useEffect(() => {
+    setModalPiiRevealed(false)
+  }, [selectedOrder?.id, selectedOrder?.order_id])
 
   useEffect(() => {
     if (!selectedOrder) return
@@ -393,26 +404,26 @@ export default function Dispatch() {
   }, [selectedOrder])
 
   // Hook date live (filtrarea după punct fizic se face pe client pentru a suporta locațiile multi-brand unificate)
-  const { 
-    kpis, 
-    orders, 
-    stopMatrix, 
-    stopAuditLog, 
+  const {
+    kpis,
+    orders,
+    stopMatrix,
+    stopAuditLog,
     periodDateRange: livePeriodDateRange,
-    loading, 
-    lastUpdated, 
-    fetchData, 
-    isAutoRefreshEnabled, 
+    loading,
+    lastUpdated,
+    fetchData,
+    isAutoRefreshEnabled,
     setIsAutoRefreshEnabled,
     nextRefreshAt
-  } = useLiveDispatch({ 
-    city: selectedCity, 
-    brand: selectedBrand, 
+  } = useLiveDispatch({
+    city: selectedCity,
+    brand: selectedBrand,
     restaurantId: 'all',
     period: selectedPeriod,
     customFrom: customRange?.from || '',
     customTo: customRange?.to || '',
-    autoRefreshSeconds: 300 
+    autoRefreshSeconds: 300
   })
 
   // Hook pentru lista de restaurante complete (pentru filtre)
@@ -682,15 +693,15 @@ export default function Dispatch() {
           if (merged.length > 0) {
             setExtraSearchOrders(prev => {
               const byKey = new Map()
-              ;[...merged, ...prev].forEach(o => {
-                const k = o.order_id || `${o.order_number}_${o.restaurant_id}_${o.placed_at || o.created_at}`
-                if (!byKey.has(k)) byKey.set(k, o)
-              })
+                ;[...merged, ...prev].forEach(o => {
+                  const k = o.order_id || `${o.order_number}_${o.restaurant_id}_${o.placed_at || o.created_at}`
+                  if (!byKey.has(k)) byKey.set(k, o)
+                })
               return Array.from(byKey.values())
             })
           }
         })
-        .catch(() => {})
+        .catch(() => { })
     }, 200)
     return () => {
       cancelled = true
@@ -706,20 +717,20 @@ export default function Dispatch() {
       const q = qRaw.toLowerCase()
       const qNoHash = q.replace(/^#+/, '').trim()
       const combinedMap = new Map()
-      ;[...orders, ...extraSearchOrders].forEach(o => {
-        if (hasScopeRestrictions) {
-          const ordCity = getCanonicalCity(o.restaurant_city || o.city || o.restaurant_name || '')
-          const ordBrand = o.brand_name || o.brand || getBrandInfo({ name: o.restaurant_name, brand: o.brand_name })?.name || ''
-          if (!canAccessCity(ordCity || o.restaurant_city || o.restaurant_name)) return
-          if (!canAccessBrand(ordBrand || o.restaurant_name)) return
-          if (o.restaurant_id && !canAccessRestaurant(o.restaurant_id)) return
-        }
-        const k = o.order_id || `${o.order_number}_${o.restaurant_id}_${o.placed_at || o.created_at}`
-        if (!combinedMap.has(k)) {
-          const liveElapsed = computeElapsedMinutes(o.placed_at, o.created_at, o.elapsed_minutes || 0)
-          combinedMap.set(k, { ...o, elapsed_minutes: liveElapsed })
-        }
-      })
+        ;[...orders, ...extraSearchOrders].forEach(o => {
+          if (hasScopeRestrictions) {
+            const ordCity = getCanonicalCity(o.restaurant_city || o.city || o.restaurant_name || '')
+            const ordBrand = o.brand_name || o.brand || getBrandInfo({ name: o.restaurant_name, brand: o.brand_name })?.name || ''
+            if (!canAccessCity(ordCity || o.restaurant_city || o.restaurant_name)) return
+            if (!canAccessBrand(ordBrand || o.restaurant_name)) return
+            if (o.restaurant_id && !canAccessRestaurant(o.restaurant_id)) return
+          }
+          const k = o.order_id || `${o.order_number}_${o.restaurant_id}_${o.placed_at || o.created_at}`
+          if (!combinedMap.has(k)) {
+            const liveElapsed = computeElapsedMinutes(o.placed_at, o.created_at, o.elapsed_minutes || 0)
+            combinedMap.set(k, { ...o, elapsed_minutes: liveElapsed })
+          }
+        })
       return Array.from(combinedMap.values()).filter(o => {
         const rawNum = String(o.order_number || '').toLowerCase()
         const cleanNum = rawNum.replace(/^#+/, '')
@@ -772,7 +783,7 @@ export default function Dispatch() {
     const pool = searchQuery.trim() ? [...filteredOrders, ...baseFilteredOrders] : baseFilteredOrders
     const updated = pool.find(
       o => (o.order_id && o.order_id === selectedOrder.order_id) ||
-           (o.order_number && o.order_number === selectedOrder.order_number && o.restaurant_name === selectedOrder.restaurant_name)
+        (o.order_number && o.order_number === selectedOrder.order_number && o.restaurant_name === selectedOrder.restaurant_name)
     )
     if (updated && updated !== selectedOrder) {
       setSelectedOrder(updated)
@@ -936,7 +947,7 @@ export default function Dispatch() {
     const monthsRo = ['Ianuarie', 'Februarie', 'Martie', 'Aprilie', 'Mai', 'Iunie', 'Iulie', 'August', 'Septembrie', 'Octombrie', 'Noiembrie', 'Decembrie']
     const monthsRu = ['Января', 'Февраля', 'Марта', 'Апреля', 'Мая', 'Июня', 'Июля', 'Августа', 'Сентября', 'Октября', 'Ноября', 'Декабря']
     const monthsEn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-    
+
     let res = String(rangeStr)
     if (lang === 'ru') {
       monthsRo.forEach((roM, idx) => {
@@ -1034,7 +1045,7 @@ export default function Dispatch() {
 
   return (
     <div className="w-full space-y-3 pb-8 animate-in fade-in duration-300">
-      
+
       {/* ─── 1. TOP HEADER & OPERATIONAL CONTROLS (Apple HIG Calm Header) ─── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5">
@@ -1085,11 +1096,10 @@ export default function Dispatch() {
       </div>
 
       {/* ─── 2. HIGH-DENSITY FILTER BAR (ALL IN A SINGLE ROW) ─── */}
-      <div className={`px-3 py-2 rounded-xl border transition-colors relative z-20 ${
-        isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-      }`}>
+      <div className={`px-3 py-2 rounded-xl border transition-colors relative z-20 ${isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+        }`}>
         <div className="flex items-center gap-2 flex-wrap text-xs">
-          
+
           {/* Selector Oraș */}
           <div className="flex items-center gap-1 shrink-0">
             <span className="text-slate-400 flex items-center shrink-0" title={t('common.city', 'Oraș')}>
@@ -1099,11 +1109,10 @@ export default function Dispatch() {
               value={selectedCity}
               onChange={(e) => handleCityChange(e.target.value)}
               disabled={availableCities.filter(c => c !== 'all').length === 1}
-              className={`text-xs font-bold rounded-lg px-2.5 py-1 border transition-colors outline-none cursor-pointer ${
-                isDark 
-                  ? 'bg-slate-800 border-slate-700 text-white hover:border-slate-600' 
+              className={`text-xs font-bold rounded-lg px-2.5 py-1 border transition-colors outline-none cursor-pointer ${isDark
+                  ? 'bg-slate-800 border-slate-700 text-white hover:border-slate-600'
                   : 'bg-slate-50 border-slate-200 text-slate-800 hover:border-slate-300'
-              }`}
+                }`}
             >
               {availableCities.filter(c => c !== 'all').length !== 1 && (
                 <option value="all">{t('dispatch.filter_all_cities', 'Toate Orașele')}</option>
@@ -1121,15 +1130,14 @@ export default function Dispatch() {
               onClick={() => {
                 if (availableBrands.length > 1) setIsBrandPickerOpen(!isBrandPickerOpen)
               }}
-              className={`text-xs font-bold rounded-lg px-2.5 py-1 border transition-colors outline-none cursor-pointer flex items-center gap-1.5 select-none ${
-                isBrandPickerOpen
+              className={`text-xs font-bold rounded-lg px-2.5 py-1 border transition-colors outline-none cursor-pointer flex items-center gap-1.5 select-none ${isBrandPickerOpen
                   ? 'border-emerald-500 ring-2 ring-emerald-500/20'
                   : selectedBrand !== 'all'
                     ? isDark ? 'bg-slate-800 border-emerald-600 text-white' : 'bg-emerald-50/50 border-emerald-300 text-emerald-900'
-                    : isDark 
-                      ? 'bg-slate-800 border-slate-700 text-white hover:border-slate-600' 
+                    : isDark
+                      ? 'bg-slate-800 border-slate-700 text-white hover:border-slate-600'
                       : 'bg-slate-50 border-slate-200 text-slate-800 hover:border-slate-300'
-              }`}
+                }`}
               title={t('common.brand', 'Brand')}
             >
               {selectedBrand !== 'all' ? (
@@ -1161,12 +1169,10 @@ export default function Dispatch() {
 
             {/* Dropdown flotant cu avatare branduri */}
             {isBrandPickerOpen && availableBrands.length > 1 && (
-              <div className={`absolute left-0 mt-1 z-50 w-56 rounded-xl shadow-2xl border overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100 ${
-                isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-              }`}>
-                <div className={`px-3 py-2 border-b text-[10px] font-bold uppercase tracking-wider flex items-center justify-between ${
-                  isDark ? 'border-slate-800 bg-slate-800/80 text-slate-400' : 'border-slate-100 bg-slate-50 text-slate-500'
+              <div className={`absolute left-0 mt-1 z-50 w-56 rounded-xl shadow-2xl border overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100 ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
                 }`}>
+                <div className={`px-3 py-2 border-b text-[10px] font-bold uppercase tracking-wider flex items-center justify-between ${isDark ? 'border-slate-800 bg-slate-800/80 text-slate-400' : 'border-slate-100 bg-slate-50 text-slate-500'
+                  }`}>
                   <span>{language === 'ru' ? 'Выберите Бренд' : language === 'en' ? 'Select Brand' : 'Selectează Brand'}</span>
                   <span className="text-[10px] text-slate-400 tabular-nums">
                     {availableBrands.length} {language === 'ru' ? 'брендов' : language === 'en' ? 'brands' : 'branduri'}
@@ -1181,11 +1187,10 @@ export default function Dispatch() {
                       handleBrandChange('all')
                       setIsBrandPickerOpen(false)
                     }}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
-                      selectedBrand === 'all'
+                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${selectedBrand === 'all'
                         ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold'
                         : isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-100 text-slate-800'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-2">
                       <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-500 shrink-0">
@@ -1212,11 +1217,10 @@ export default function Dispatch() {
                           handleBrandChange(brandName)
                           setIsBrandPickerOpen(false)
                         }}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
-                          isSelected
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${isSelected
                             ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold'
                             : isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-100 text-slate-800'
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <BrandAvatar brand={brandName} size={22} className="rounded-full shrink-0 shadow-xs" />
@@ -1246,21 +1250,20 @@ export default function Dispatch() {
                 if (!isLocationPickerOpen) setLocationSearch('')
                 setIsLocationPickerOpen(!isLocationPickerOpen)
               }}
-              className={`text-xs font-bold rounded-lg px-2.5 py-1 border transition-colors outline-none cursor-pointer flex items-center gap-1.5 max-w-[240px] select-none ${
-                isLocationPickerOpen
+              className={`text-xs font-bold rounded-lg px-2.5 py-1 border transition-colors outline-none cursor-pointer flex items-center gap-1.5 max-w-[240px] select-none ${isLocationPickerOpen
                   ? 'border-emerald-500 ring-2 ring-emerald-500/20'
-                  : isDark 
-                    ? 'bg-slate-800 border-slate-700 text-white hover:border-slate-600' 
+                  : isDark
+                    ? 'bg-slate-800 border-slate-700 text-white hover:border-slate-600'
                     : 'bg-slate-50 border-slate-200 text-slate-800 hover:border-slate-300'
-              }`}
+                }`}
               title={t('common.restaurant', 'Punct Lucru')}
             >
               <span className="text-slate-400 flex items-center shrink-0">
                 <Store size={12} />
               </span>
               <span className="truncate">
-                {selectedLocationObj 
-                  ? `${selectedLocationObj.label}` 
+                {selectedLocationObj
+                  ? `${selectedLocationObj.label}`
                   : t('dispatch.filter_all_locations', `Toate Punctele (${filteredRestaurantsForSelector.length})`, { count: filteredRestaurantsForSelector.length })}
               </span>
               {selectedRestaurantId !== 'all' ? (
@@ -1282,9 +1285,8 @@ export default function Dispatch() {
 
             {/* Dropdown flotant cu bară de căutare dedicată */}
             {isLocationPickerOpen && (
-              <div className={`absolute left-0 mt-1 z-50 w-80 max-w-[90vw] rounded-xl shadow-2xl border overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100 ${
-                isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-              }`}>
+              <div className={`absolute left-0 mt-1 z-50 w-80 max-w-[90vw] rounded-xl shadow-2xl border overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100 ${isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
+                }`}>
                 {/* Search Header */}
                 <div className={`p-2 border-b ${isDark ? 'border-slate-800 bg-slate-800/80' : 'border-slate-100 bg-slate-50'}`}>
                   <div className="relative">
@@ -1308,11 +1310,10 @@ export default function Dispatch() {
                         }
                       }}
                       placeholder={language === 'ru' ? 'Поиск точки, города, бренда...' : language === 'en' ? 'Search location, city, brand...' : 'Caută punct de lucru, oraș, brand...'}
-                      className={`w-full pl-8 pr-7 py-1 text-xs font-semibold rounded-lg border outline-none transition-colors ${
-                        isDark 
-                          ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500 focus:border-emerald-500' 
+                      className={`w-full pl-8 pr-7 py-1 text-xs font-semibold rounded-lg border outline-none transition-colors ${isDark
+                          ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500 focus:border-emerald-500'
                           : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:border-emerald-500'
-                      }`}
+                        }`}
                     />
                     {locationSearch && (
                       <button
@@ -1341,11 +1342,10 @@ export default function Dispatch() {
                         setPage(1)
                         setIsLocationPickerOpen(false)
                       }}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
-                        selectedRestaurantId === 'all'
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${selectedRestaurantId === 'all'
                           ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                           : isDark ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
-                      }`}
+                        }`}
                     >
                       <span>{t('dispatch.filter_all_locations', `Toate Punctele (${filteredRestaurantsForSelector.length})`, { count: filteredRestaurantsForSelector.length })}</span>
                       {selectedRestaurantId === 'all' && <Check size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />}
@@ -1369,11 +1369,10 @@ export default function Dispatch() {
                             setIsLocationPickerOpen(false)
                             setLocationSearch('')
                           }}
-                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
-                            isSelected
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${isSelected
                               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold'
                               : isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-100 text-slate-800'
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             {opt.avatar}
@@ -1419,9 +1418,8 @@ export default function Dispatch() {
                     id={`dispatch-period-${opt.key}`}
                     onClick={() => handlePeriodChange(opt.key)}
                     title={fullLabel}
-                    className={`apple-segment !h-[26px] !px-2.5 !text-[11px] select-none ${
-                      isSelected ? 'apple-segment-active' : ''
-                    }`}
+                    className={`apple-segment !h-[26px] !px-2.5 !text-[11px] select-none ${isSelected ? 'apple-segment-active' : ''
+                      }`}
                   >
                     {shortLabel}
                   </button>
@@ -1461,15 +1459,14 @@ export default function Dispatch() {
 
       {/* ─── 3. TOP LIVE KPIS CARDS (macOS Tahoe Metrics) ─── */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        
+
         {/* KPI 1: Vânzări */}
-        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${
-          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-        }`}>
+        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+          }`}>
           <div className="flex items-center justify-between gap-1.5 text-[11.5px] font-medium text-slate-500 dark:text-slate-400">
             <span className="truncate">
-              {selectedPeriod === 'today' 
-                ? t('dispatch.kpi_today_sales', 'Vânzări Azi') 
+              {selectedPeriod === 'today'
+                ? t('dispatch.kpi_today_sales', 'Vânzări Azi')
                 : t('dispatch.kpi_sales_period', `Vânzări (${currentPeriodLabel})`, { period: currentPeriodLabel })}
             </span>
             <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
@@ -1492,9 +1489,8 @@ export default function Dispatch() {
         </div>
 
         {/* KPI 2: Bonuri în Lucru */}
-        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${
-          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-        }`}>
+        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+          }`}>
           <div className="flex items-center justify-between gap-1.5 text-[11.5px] font-medium text-slate-500 dark:text-slate-400">
             <span className="truncate">{t('dispatch.kpi_active_receipts', 'Bonuri în Lucru')}</span>
             <ChefHat size={14} className="text-[#047857] dark:text-[#10B981] shrink-0" />
@@ -1510,9 +1506,8 @@ export default function Dispatch() {
         </div>
 
         {/* KPI 3: Timp Mediu Bucătărie (SLA <= 15 min) */}
-        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${
-          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-        }`}>
+        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+          }`}>
           <div className="flex items-center justify-between gap-1 text-[11.5px] font-medium text-slate-500 dark:text-slate-400">
             <span className="truncate">{t('dispatch.kpi_kitchen_timing', 'Timp Bucătărie')}</span>
             <span className="text-[10px] font-medium text-slate-400 shrink-0 tabular-nums">≤15{language === 'ru' ? 'м' : 'm'}</span>
@@ -1531,9 +1526,8 @@ export default function Dispatch() {
         </div>
 
         {/* KPI 4: Așteptare Curier (SLA <= 8 min) */}
-        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${
-          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-        }`}>
+        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+          }`}>
           <div className="flex items-center justify-between gap-1 text-[11.5px] font-medium text-slate-500 dark:text-slate-400">
             <span className="truncate">{t('dispatch.kpi_courier_wait', 'Așteptare Curier')}</span>
             <span className="text-[10px] font-medium text-slate-400 shrink-0 tabular-nums">≤8{language === 'ru' ? 'м' : 'm'}</span>
@@ -1552,9 +1546,8 @@ export default function Dispatch() {
         </div>
 
         {/* KPI 5: Timp Livrare (SLA <= 30 min) */}
-        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${
-          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-        }`}>
+        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+          }`}>
           <div className="flex items-center justify-between gap-1 text-[11.5px] font-medium text-slate-500 dark:text-slate-400">
             <span className="truncate">{t('dispatch.kpi_delivery_time', 'Timp Livrare')}</span>
             <span className="text-[10px] font-medium text-slate-400 shrink-0 tabular-nums">≤30{language === 'ru' ? 'м' : 'm'}</span>
@@ -1573,9 +1566,8 @@ export default function Dispatch() {
         </div>
 
         {/* KPI 6: Timp Total Ciclu (SLA <= 45 min) */}
-        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${
-          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-        }`}>
+        <div className={`p-3.5 rounded-2xl border flex flex-col justify-between transition-colors ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+          }`}>
           <div className="flex items-center justify-between gap-1 text-[11.5px] font-medium text-slate-500 dark:text-slate-400">
             <span className="truncate">{t('dispatch.kpi_total_time', 'Timp Total Ciclu')}</span>
             <span className="text-[10px] font-medium text-slate-400 shrink-0 tabular-nums">≤45{language === 'ru' ? 'м' : 'm'}</span>
@@ -1596,10 +1588,9 @@ export default function Dispatch() {
       </div>
 
       {/* ─── 4. TABEL OPERAȚIONAL LIVE (TABELUL DE COMENZI REALE) ─── */}
-      <div className={`p-3.5 rounded-xl border transition-colors ${
-        isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-      }`}>
-        
+      <div className={`p-3.5 rounded-xl border transition-colors ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+        }`}>
+
         {/* Header modul comenzi & Căutare */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
@@ -1629,11 +1620,10 @@ export default function Dispatch() {
                 setSearchQuery(e.target.value)
                 setPage(1)
               }}
-              className={`w-full pl-9 ${searchQuery ? 'pr-24' : 'pr-3'} py-1.5 text-xs font-medium rounded-full border transition-all outline-none ${
-                isDark 
-                  ? 'bg-slate-800/80 border-slate-700 text-white placeholder-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500' 
+              className={`w-full pl-9 ${searchQuery ? 'pr-24' : 'pr-3'} py-1.5 text-xs font-medium rounded-full border transition-all outline-none ${isDark
+                  ? 'bg-slate-800/80 border-slate-700 text-white placeholder-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
                   : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
-              }`}
+                }`}
             />
             {searchQuery && (
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
@@ -1679,9 +1669,8 @@ export default function Dispatch() {
                     setActiveTab(tab.id)
                     setPage(1)
                   }}
-                  className={`apple-segment !h-[26px] !px-2 !gap-1 !text-[11px] whitespace-nowrap select-none ${
-                    isTabActive ? 'apple-segment-active' : ''
-                  } ${tab.alert && tab.count > 0 && !isTabActive ? '!text-rose-600 dark:!text-rose-400' : ''}`}
+                  className={`apple-segment !h-[26px] !px-2 !gap-1 !text-[11px] whitespace-nowrap select-none ${isTabActive ? 'apple-segment-active' : ''
+                    } ${tab.alert && tab.count > 0 && !isTabActive ? '!text-rose-600 dark:!text-rose-400' : ''}`}
                 >
                   {TabIcon && (
                     <TabIcon
@@ -1720,9 +1709,8 @@ export default function Dispatch() {
                   type="button"
                   onClick={() => handleChannelChange(isChActive ? 'all' : ch.id)}
                   title={isChActive ? (language === 'ru' ? 'Сбросить фильтр канала' : language === 'en' ? 'Clear channel filter' : 'Click pentru a anula filtrul') : ch.fullLabel}
-                  className={`apple-segment !h-[26px] !px-2 !gap-1 !text-[11px] whitespace-nowrap select-none ${
-                    isChActive ? 'apple-segment-active' : ''
-                  }`}
+                  className={`apple-segment !h-[26px] !px-2 !gap-1 !text-[11px] whitespace-nowrap select-none ${isChActive ? 'apple-segment-active' : ''
+                    }`}
                 >
                   {ChIcon && <ChIcon size={11} className={isChActive ? 'text-white' : 'text-[#6E6E73] dark:text-[#8E8E93]'} />}
                   <span>{ch.label}</span>
@@ -1740,9 +1728,8 @@ export default function Dispatch() {
         <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left border-collapse text-xs min-w-[740px]">
             <thead>
-              <tr className={`border-b text-[11px] font-bold uppercase tracking-wider select-none ${
-                isDark ? 'border-slate-800 text-slate-400 bg-slate-800/40' : 'border-slate-200 text-slate-500 bg-slate-50'
-              }`}>
+              <tr className={`border-b text-[11px] font-bold uppercase tracking-wider select-none ${isDark ? 'border-slate-800 text-slate-400 bg-slate-800/40' : 'border-slate-200 text-slate-500 bg-slate-50'
+                }`}>
                 <th className="py-2 px-2 w-10 text-center">{t('dispatch.th_crt', 'Nr.')}</th>
                 <th className="py-2 px-2 w-28 whitespace-nowrap">{t('dispatch.th_order_num', 'Nr. Bon & Oră')}</th>
                 <th className="py-2 px-2 w-44 min-w-[145px] max-w-[185px]">{t('dispatch.th_brand_location', 'Brand & Punct Lucru')}</th>
@@ -1765,14 +1752,13 @@ export default function Dispatch() {
                 paginatedOrders.map((ord, idx) => {
                   const stageInfo = getStageBadge(ord.stage, ord)
                   return (
-                    <tr 
+                    <tr
                       key={ord.order_id || ord.id || idx}
                       onClick={() => setSelectedOrder(ord)}
-                      className={`cursor-pointer transition-colors ${
-                        ord.problem 
+                      className={`cursor-pointer transition-colors ${ord.problem
                           ? isDark ? 'bg-rose-950/20 hover:bg-rose-950/40' : 'bg-rose-50/50 hover:bg-rose-100'
                           : isDark ? 'hover:bg-slate-800/70' : 'hover:bg-slate-100/90'
-                      }`}
+                        }`}
                       title="Apasă pentru detalii complete bon, adresă completă și produse"
                     >
                       {/* Nr. Crt. */}
@@ -1787,13 +1773,12 @@ export default function Dispatch() {
                           return (
                             <div className="flex flex-col items-start gap-0.5">
                               <div className="flex items-center gap-1.5">
-                                <span className={`px-1.5 py-0.5 rounded-md text-xs font-black tracking-tight ${
-                                  isDark ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-800'
-                                }`}>
+                                <span className={`px-1.5 py-0.5 rounded-md text-xs font-black tracking-tight ${isDark ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-800'
+                                  }`}>
                                   #{formatDisplayOrderNumber(ord.order_number, ord.order_id, ord.channel || ord.platform) || ord.order_number || ord.order_id?.slice(-4) || '1'}
                                 </span>
                                 {ord.problem && (
-                                  <span 
+                                  <span
                                     className="text-rose-500 font-bold text-[10px] px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-800 flex items-center gap-0.5"
                                     title={ord.problem.description}
                                   >
@@ -1836,7 +1821,7 @@ export default function Dispatch() {
                           {/* Rând 1: Canal + eventual link Tracking Live */}
                           <div className="flex items-center justify-between gap-1.5 whitespace-nowrap">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <PlatformLogo 
+                              <PlatformLogo
                                 platform={
                                   ord.channel_type === 'casierie' || ord.platform === 'casierie' || ord.platform === 'IN-STORE'
                                     ? 'casierie'
@@ -1845,8 +1830,8 @@ export default function Dispatch() {
                                       : ord.channel_type === 'own_delivery'
                                         ? 'own'
                                         : ord.platform
-                                } 
-                                size={15} 
+                                }
+                                size={15}
                               />
                               <span className="font-extrabold text-slate-800 dark:text-slate-200 uppercase text-[11px] tracking-tight truncate">
                                 {ord.channel_type === 'casierie' || ord.platform === 'casierie' || ord.platform === 'IN-STORE'
@@ -1890,7 +1875,7 @@ export default function Dispatch() {
                                 <span className="truncate">
                                   {ord.courier.name}
                                   {ord.courier.phone
-                                    ? ` · ${gdprMasked ? maskPhone(ord.courier.phone) : ord.courier.phone}`
+                                    ? ` · ${(isAdmin && unmaskedRows.has(ord.id || ord.order_id)) ? ord.courier.phone : maskPhone(ord.courier.phone)}`
                                     : (ord.courier.awb || ord.courier.orderId)
                                       ? ` · ${ord.courier.awb || ord.courier.orderId}`
                                       : ''}
@@ -1925,8 +1910,8 @@ export default function Dispatch() {
                       {/* Etapă & Cronometru Live (2 rânduri) */}
                       <td className="py-2 px-2 w-40 whitespace-nowrap">
                         {(() => {
-                          const displayElapsed = (typeof ord.elapsed_minutes === 'number' && ord.elapsed_minutes >= 0) 
-                            ? ord.elapsed_minutes 
+                          const displayElapsed = (typeof ord.elapsed_minutes === 'number' && ord.elapsed_minutes >= 0)
+                            ? ord.elapsed_minutes
                             : computeElapsedMinutes(ord.placed_at, ord.created_at, ord.elapsed_minutes || 0)
                           const leadTime = ord.lead_time_minutes || ord.total_minutes || displayElapsed
 
@@ -1954,13 +1939,12 @@ export default function Dispatch() {
                                   </span>
                                 </div>
                               ) : (
-                                <div className={`text-[10px] font-semibold mt-0.5 flex items-center gap-1 ${
-                                  displayElapsed > 35 
-                                    ? 'text-rose-600 dark:text-rose-400' 
-                                    : displayElapsed > 20 
-                                      ? 'text-amber-600 dark:text-amber-400' 
+                                <div className={`text-[10px] font-semibold mt-0.5 flex items-center gap-1 ${displayElapsed > 35
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : displayElapsed > 20
+                                      ? 'text-amber-600 dark:text-amber-400'
                                       : 'text-slate-500 dark:text-slate-400'
-                                }`}>
+                                  }`}>
                                   <Clock size={10} className="shrink-0" />
                                   <span>{t('dispatch.in_progress_prefix', 'În lucru:')} <b>{formatElapsed(displayElapsed)}</b></span>
                                 </div>
@@ -1989,7 +1973,7 @@ export default function Dispatch() {
                               <span className="truncate">
                                 {(!ord.customer?.name || ord.customer?.name === 'Casierie (POS)' || ord.customer?.name === 'Client Casierie (POS)')
                                   ? (language === 'ru' ? 'Касса (POS)' : language === 'en' ? 'Cashier (POS)' : 'Casierie (POS)')
-                                  : ord.customer.name}
+                                  : ((isAdmin && unmaskedRows.has(ord.id || ord.order_id)) ? ord.customer.name : maskCustomerName(ord.customer.name))}
                               </span>
                             </div>
                             <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5 font-medium">
@@ -1997,7 +1981,8 @@ export default function Dispatch() {
                             </div>
                           </div>
                         ) : (() => {
-                          const isUnmasked = unmaskedRows.has(ord.id || ord.order_id) || !gdprMasked
+                          const rowKey = ord.id || ord.order_id
+                          const isUnmasked = isAdmin && unmaskedRows.has(rowKey)
                           const fallbackOrderPrefix = language === 'ru' ? 'Заказ' : language === 'en' ? 'Order' : 'Comandă'
                           let rawName = ord.customer?.name || `${fallbackOrderPrefix} ${(ord.channel_label || ord.platform || 'Online').toUpperCase()}`
                           if (rawName === 'Delivery') {
@@ -2012,16 +1997,16 @@ export default function Dispatch() {
                             : ord.customer?.address
                           const parsedTableAddr = parseDeliveryAddress(rawAddrInput, language)
                           const custName = isUnmasked ? rawName : maskCustomerName(rawName)
-                          const hasRealPhone = ord.customer?.phone && !String(ord.customer.phone).includes('00000000')
+                          const hasRealPhone = Boolean(ord.customer?.phone && !String(ord.customer.phone).includes('00000000'))
                           const custPhone = isUnmasked ? ord.customer?.phone : maskPhone(ord.customer?.phone)
-                          const baseShortStreet = parsedTableAddr.shortStreet || parsedTableAddr.streetAddress
-                          const custAddr = isUnmasked ? baseShortStreet : maskAddress(baseShortStreet)
+                          const canRevealRow = isAdmin && (isPersonalCustomerName(rawName) || hasRealPhone)
+                          const custAddr = parsedTableAddr.shortStreet || parsedTableAddr.streetAddress
                           const hasExtraDetails = Boolean(parsedTableAddr.instructions || (parsedTableAddr.buildingDetails && parsedTableAddr.buildingDetails.length > 0))
 
                           return (
                             <div className="min-w-0">
-                              {/* Rând 1: Nume Client + Telefon pe aceeași linie */}
-                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1 min-w-0 truncate">
+                              {/* Rând 1: Nume Client (mascat GDPR) + Telefon (mascat GDPR) + buton Eye doar pentru Admin */}
+                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1 min-w-0">
                                 <button
                                   type="button"
                                   onClick={(e) => openCustomerDossier(ord, e)}
@@ -2032,9 +2017,26 @@ export default function Dispatch() {
                                   <span className="truncate">{custName}</span>
                                 </button>
                                 {hasRealPhone && (
-                                  <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500 shrink-0">
+                                  <span className="text-[10px] font-normal tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
                                     · {custPhone}
                                   </span>
+                                )}
+                                {canRevealRow && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => toggleUnmaskRow(rowKey, e)}
+                                    className={`ml-auto p-0.5 rounded transition-colors cursor-pointer shrink-0 ${
+                                      isUnmasked
+                                        ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
+                                        : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+                                    }`}
+                                    aria-label={isUnmasked ? 'Hide customer PII' : 'Reveal customer PII'}
+                                    title={isUnmasked
+                                      ? (language === 'ru' ? 'Скрыть данные клиента (GDPR)' : language === 'en' ? 'Hide customer PII (GDPR)' : 'Ascunde datele clientului (GDPR)')
+                                      : (language === 'ru' ? 'Показать имя и телефон (Админ)' : language === 'en' ? 'Reveal name & phone (Admin)' : 'Afișează nume și telefon (Admin)')}
+                                  >
+                                    {isUnmasked ? <EyeOff size={11} /> : <Eye size={11} />}
+                                  </button>
                                 )}
                               </div>
 
@@ -2071,9 +2073,8 @@ export default function Dispatch() {
             </tbody>
 
             {/* TFOOT TOTALURI (Standard SmartDevize Table & Totals UI Rules) */}
-            <tfoot className={`border-t-2 font-bold ${
-              isDark ? 'border-slate-700 bg-slate-800/80 text-white' : 'border-slate-300 bg-slate-100/90 text-slate-900'
-            }`}>
+            <tfoot className={`border-t-2 font-bold ${isDark ? 'border-slate-700 bg-slate-800/80 text-white' : 'border-slate-300 bg-slate-100/90 text-slate-900'
+              }`}>
               <tr>
                 {/* Col 1: Nr */}
                 <td className="py-2 px-2 w-10 text-center text-slate-400 font-bold">
@@ -2150,21 +2151,19 @@ export default function Dispatch() {
         </div>
 
         {/* FOOTER PAGINARE (Standard SmartDevize Table & Pagination UI Rules) */}
-        <div className={`-mx-3.5 -mb-3.5 mt-3 px-3.5 py-3 border-t flex flex-wrap items-center justify-between gap-3 rounded-b-2xl ${
-          isDark ? 'border-slate-800 bg-slate-900/90' : 'border-slate-100 bg-slate-50/80'
-        }`}>
+        <div className={`-mx-3.5 -mb-3.5 mt-3 px-3.5 py-3 border-t flex flex-wrap items-center justify-between gap-3 rounded-b-2xl ${isDark ? 'border-slate-800 bg-slate-900/90' : 'border-slate-100 bg-slate-50/80'
+          }`}>
           <div className="flex items-center gap-3 text-xs font-medium text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-2">
               <span className="font-semibold">{t('common.rows', 'Rânduri:')}</span>
-              <select 
-                value={rowsPerPage} 
+              <select
+                value={rowsPerPage}
                 onChange={e => {
                   setRowsPerPage(Number(e.target.value))
                   setPage(1)
-                }} 
-                className={`h-8 px-3 rounded-full border text-xs font-bold outline-none cursor-pointer transition-colors ${
-                  isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-700'
-                }`}
+                }}
+                className={`h-8 px-3 rounded-full border text-xs font-bold outline-none cursor-pointer transition-colors ${isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-700'
+                  }`}
               >
                 <option value={10}>10</option>
                 <option value={15}>15</option>
@@ -2183,27 +2182,25 @@ export default function Dispatch() {
               </span>
             </div>
           </div>
-          
+
           <div className="flex items-center gap-4 text-xs font-medium text-slate-500 dark:text-slate-400">
             <span className="whitespace-nowrap">
               {t('common.page', 'Pagina')} <span className="font-bold text-slate-900 dark:text-white">{totalFiltered === 0 ? 0 : safePage}</span> {t('common.of', 'din')} {totalPages}
             </span>
             <div className="flex gap-1.5">
-              <button 
-                className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
-                  isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-200 text-slate-700 hover:bg-slate-100'
-                }`}
-                onClick={() => setPage(p => Math.max(1, p - 1))} 
+              <button
+                className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={safePage === 1 || totalFiltered === 0}
                 title="Pagina anterioară"
               >
                 <ChevronLeft size={16} />
               </button>
-              <button 
-                className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
-                  isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-200 text-slate-700 hover:bg-slate-100'
-                }`}
-                onClick={() => setPage(p => Math.min(totalPages, p + 1))} 
+              <button
+                className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={safePage >= totalPages || totalFiltered === 0}
                 title="Pagina următoare"
               >
@@ -2216,9 +2213,8 @@ export default function Dispatch() {
       </div>
 
       {/* ─── 5. STOP MONITOR & CONTEXTUAL AUDIT LOG (JURNALUL DE STOP) ─── */}
-      <div className={`p-5 rounded-2xl border transition-colors ${
-        isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
-      }`}>
+      <div className={`p-5 rounded-2xl border transition-colors ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
+        }`}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
@@ -2235,9 +2231,8 @@ export default function Dispatch() {
         <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${
-                isDark ? 'border-slate-800 text-slate-400 bg-slate-800/40' : 'border-slate-200 text-slate-500 bg-slate-50'
-              }`}>
+              <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${isDark ? 'border-slate-800 text-slate-400 bg-slate-800/40' : 'border-slate-200 text-slate-500 bg-slate-50'
+                }`}>
                 <th className="py-2.5 px-3">{t('dispatch.audit_stop_time', 'Dată & Oră STOP')}</th>
                 <th className="py-2.5 px-3">{t('dispatch.audit_location', 'Punct Lucru & Brand')}</th>
                 <th className="py-2.5 px-3">{t('dispatch.th_platform', 'Canal')}</th>
@@ -2252,9 +2247,15 @@ export default function Dispatch() {
               {filteredStopAuditLog.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-8 text-center text-slate-400 font-medium">
-                    {selectedCity !== 'all' 
-                      ? `${t('dispatch.stop_audit_empty', 'Toate locațiile funcționează normal. Niciun magazin pe STOP.')} (${getCityDisplayName(selectedCity)})` 
-                      : t('dispatch.stop_audit_empty', 'Toate locațiile funcționează normal. Niciun magazin pe STOP.')}
+                    {(() => {
+                      const activeScope = [
+                        selectedCity !== 'all' ? getCityDisplayName(selectedCity) : null,
+                        selectedBrand !== 'all' ? selectedBrand : null,
+                        selectedRestaurantId !== 'all' ? (selectedLocationObj?.label || null) : null
+                      ].filter(Boolean)
+                      const baseMsg = t('dispatch.stop_audit_empty', 'Toate locațiile funcționează normal. Niciun magazin pe STOP.')
+                      return activeScope.length > 0 ? `${baseMsg} (${activeScope.join(' · ')})` : baseMsg
+                    })()}
                   </td>
                 </tr>
               ) : (
@@ -2266,72 +2267,72 @@ export default function Dispatch() {
                     : null
                   const durLabel = `${log.duration_minutes ?? 0}${language === 'ru' ? 'м' : 'm'}`
                   return (
-                  <tr key={log.id || idx} className={isDark ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'}>
-                    <td className="py-3 px-3 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isResolved ? 'bg-emerald-500' : 'bg-rose-500 animate-pulse'}`}></span>
-                        <div>
-                          <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1 text-xs tabular-nums">
-                            <Calendar size={12} className="text-slate-400 shrink-0" />
-                            <span>{new Date(log.stopped_at).toLocaleDateString(localeStr, { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
-                          </div>
-                          <div className="text-[11px] font-semibold flex items-center gap-1.5 mt-0.5 tabular-nums">
-                            <span className="text-rose-600 dark:text-rose-400 inline-flex items-center gap-1">
-                              <Clock size={11} className="shrink-0" />
-                              {new Date(log.stopped_at).toLocaleTimeString(localeStr, { hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                            {isResolved ? (
-                              <span className="text-emerald-600 dark:text-emerald-400 text-[10.5px]">
-                                → {resumedTimeStr} ({durLabel})
+                    <tr key={log.id || idx} className={isDark ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'}>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isResolved ? 'bg-emerald-500' : 'bg-rose-500 animate-pulse'}`}></span>
+                          <div>
+                            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1 text-xs tabular-nums">
+                              <Calendar size={12} className="text-slate-400 shrink-0" />
+                              <span>{new Date(log.stopped_at).toLocaleDateString(localeStr, { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+                            </div>
+                            <div className="text-[11px] font-semibold flex items-center gap-1.5 mt-0.5 tabular-nums">
+                              <span className="text-rose-600 dark:text-rose-400 inline-flex items-center gap-1">
+                                <Clock size={11} className="shrink-0" />
+                                {new Date(log.stopped_at).toLocaleTimeString(localeStr, { hour: '2-digit', minute: '2-digit' })}
                               </span>
-                            ) : (
-                              <span className="text-rose-600 dark:text-rose-400 text-[10.5px]">
-                                · {language === 'ru' ? 'На стопе' : language === 'en' ? 'Active' : 'Oprit'} ({durLabel})
-                              </span>
-                            )}
+                              {isResolved ? (
+                                <span className="text-emerald-600 dark:text-emerald-400 text-[10.5px]">
+                                  → {resumedTimeStr} ({durLabel})
+                                </span>
+                              ) : (
+                                <span className="text-rose-600 dark:text-rose-400 text-[10.5px]">
+                                  · {language === 'ru' ? 'На стопе' : language === 'en' ? 'Active' : 'Oprit'} ({durLabel})
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">
-                      <div className="flex items-center gap-2">
-                        <BrandAvatar brand={log.brand} name={log.restaurant_name} size={20} />
-                        <div>
-                          <div>{cleanRestaurantName(log.restaurant_name)}</div>
-                          <div className="text-[10px] font-medium text-slate-400">{log.city} · {log.brand}</div>
+                      </td>
+                      <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">
+                        <div className="flex items-center gap-2">
+                          <BrandAvatar brand={log.brand} name={log.restaurant_name} size={20} />
+                          <div>
+                            <div>{cleanRestaurantName(log.restaurant_name)}</div>
+                            <div className="text-[10px] font-medium text-slate-400">{log.city} · {log.brand}</div>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-3">
-                      <PlatformLogo platform={log.platform} size={20} />
-                    </td>
-                    <td className="py-3 px-3 text-center">
-                      <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-extrabold tabular-nums bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
-                        {t('dispatch.tickets_count', '{count} bonuri', { count: log.active_orders_at_stop })}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-center font-bold tabular-nums text-slate-700 dark:text-slate-300">
-                      {log.last_5_kitchen_avg_min} {language === 'ru' ? 'мин' : 'min'}
-                    </td>
-                    <td className="py-3 px-3 text-center font-bold tabular-nums text-slate-700 dark:text-slate-300">
-                      {log.last_5_delivery_avg_min} {language === 'ru' ? 'мин' : 'min'}
-                    </td>
-                    <td className="py-3 px-3 text-slate-600 dark:text-slate-400 max-w-[240px] truncate" title={log.reason}>
-                      {log.reason || 'Depășire timpi bucătărie'}
-                    </td>
-                    <td className="py-3 px-3 text-right whitespace-nowrap">
-                      {log.telegram_alert_sent ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
-                          <Send size={10} />
-                          {t('dispatch.telegram_sent_badge', 'TG Notificat')}
+                      </td>
+                      <td className="py-3 px-3">
+                        <PlatformLogo platform={log.platform} size={20} />
+                      </td>
+                      <td className="py-3 px-3 text-center">
+                        <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-extrabold tabular-nums bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
+                          {t('dispatch.tickets_count', '{count} bonuri', { count: log.active_orders_at_stop })}
                         </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black/[0.05] dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 border border-black/[0.08] dark:border-white/[0.10]">
-                          {language === 'ru' ? 'Зафиксирован' : language === 'en' ? 'Logged' : 'Înregistrat'}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
+                      </td>
+                      <td className="py-3 px-3 text-center font-bold tabular-nums text-slate-700 dark:text-slate-300">
+                        {log.last_5_kitchen_avg_min} {language === 'ru' ? 'мин' : 'min'}
+                      </td>
+                      <td className="py-3 px-3 text-center font-bold tabular-nums text-slate-700 dark:text-slate-300">
+                        {log.last_5_delivery_avg_min} {language === 'ru' ? 'мин' : 'min'}
+                      </td>
+                      <td className="py-3 px-3 text-slate-600 dark:text-slate-400 max-w-[240px] truncate" title={log.reason}>
+                        {log.reason || 'Depășire timpi bucătărie'}
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        {log.telegram_alert_sent ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                            <Send size={10} />
+                            {t('dispatch.telegram_sent_badge', 'TG Notificat')}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black/[0.05] dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 border border-black/[0.08] dark:border-white/[0.10]">
+                            {language === 'ru' ? 'Зафиксирован' : language === 'en' ? 'Logged' : 'Înregistrat'}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
                   )
                 })
               )}
@@ -2342,11 +2343,18 @@ export default function Dispatch() {
 
       {/* ─── 6. MACOS TAHOE 26 ORDER INSPECTOR SHEET (2-COL WIDE PENTRU LIVRĂRI, ZERO SPAȚIU PIERDUT) ─── */}
       {selectedOrder && (() => {
-        const hasDeliveryMap = selectedOrder.channel_type !== 'kiosk'
+        const isDeliveryChannel = selectedOrder.channel_type !== 'kiosk'
           && selectedOrder.channel_type !== 'casierie'
           && selectedOrder.platform !== 'kiosk'
           && selectedOrder.platform !== 'casierie'
           && selectedOrder.platform !== 'IN-STORE'
+        const selKitchen = resolveExactKitchen({
+          city: selectedOrder.restaurant_city || selectedOrder.city,
+          restaurantName: selectedOrder.restaurant_name,
+          brandName: selectedOrder.brand_name
+        })
+        const isMissingClientGps = isDeliveryChannel && isOrderAddressMissingOrPlaceholder(selectedOrder, selKitchen)
+        const hasDeliveryMap = isDeliveryChannel
         const displayNum = formatDisplayOrderNumber(selectedOrder.order_number, selectedOrder.order_id, selectedOrder.channel || selectedOrder.platform)
           || selectedOrder.order_number
           || selectedOrder.order_id?.slice(-4)
@@ -2419,11 +2427,10 @@ export default function Dispatch() {
                         {orderTitlePrefix} #{displayNum}
                       </h3>
                       <PlatformLogo platform={selectedOrder.platform} size={17} />
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                        mBadge.isFinalized
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${mBadge.isFinalized
                           ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
                           : 'bg-[#047857]/12 text-[#047857] dark:text-[#10B981]'
-                      }`}>
+                        }`}>
                         <span>{mBadge.label}</span>
                         <span className="opacity-75 tabular-nums">· {mBadge.isFinalized ? mLead : mElapsed}{shortMin}</span>
                       </span>
@@ -2456,7 +2463,7 @@ export default function Dispatch() {
 
               {/* Adaptive 2-Column Split Body (Desktop: 7/5 Inspector + Full-Height Map, zero wasted margins!) */}
               <div className={`flex-1 min-h-0 overflow-y-auto lg:overflow-hidden grid grid-cols-1 ${hasDeliveryMap ? 'lg:grid-cols-12' : ''}`}>
-                
+
                 {/* LEFT INSPECTOR PANE */}
                 <div className={`${hasDeliveryMap ? 'lg:col-span-7 lg:overflow-y-auto' : 'overflow-y-auto'} p-4 sm:p-5 space-y-3.5 custom-scrollbar`}>
 
@@ -2545,10 +2552,17 @@ export default function Dispatch() {
 
                   {/* 2. Produse pe Bon — macOS Inset Grouped List (curat, fără prefix brut P_) */}
                   <div>
-                    <div className="flex items-center justify-between px-1 mb-1.5">
+                    <div className="flex items-center justify-between px-1 mb-1.5 gap-2">
                       <span className="text-[12px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                         <ShoppingBag size={13} className="text-slate-400" />
                         <span>{t('dispatch.modal_items_title', 'Produse pe bon ({count})', { count: selectedOrder.items?.length || 0 })}</span>
+                      </span>
+                      <span className="text-[11px] font-medium text-[#047857] dark:text-[#10B981] hidden sm:inline">
+                        {language === 'ru'
+                          ? 'Нажмите для фото и состава'
+                          : language === 'en'
+                            ? 'Click for photo & ingredients'
+                            : 'Click pentru poză și ingrediente'}
                       </span>
                       <span className="text-[12px] font-semibold tabular-nums text-slate-900 dark:text-white sm:hidden">
                         {formatMoney(selectedOrder.total_amount)}
@@ -2559,8 +2573,38 @@ export default function Dispatch() {
                       {(selectedOrder.items || []).map((item, itIdx) => {
                         const imgUrl = getProductImage(item.product_name, selectedOrder.brand_name, item.imageUrl || item.image)
                         const { prefix, cleanName } = cleanDishLabel(item.product_name)
+                        const qty = Number(item.quantity || item.amount || 1)
+                        const unitPrice = Number(item.price || 0)
+                        const lineSum = Number(item.sum ?? (qty * unitPrice))
+                        const rawGross = unitPrice > 0 ? qty * unitPrice : lineSum
+                        const hasDiscount = rawGross > lineSum + 0.5
+                        const discPct = hasDiscount ? Math.round(((rawGross - lineSum) / rawGross) * 100) : 0
                         return (
-                          <div key={itIdx} className="px-3 py-2 flex items-center justify-between gap-3">
+                          <div
+                            key={itIdx}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setSelectedProductItem({
+                              ...item,
+                              name: cleanName,
+                              rawName: item.product_name,
+                              image: imgUrl,
+                              imageUrl: imgUrl
+                            })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                setSelectedProductItem({
+                                  ...item,
+                                  name: cleanName,
+                                  rawName: item.product_name,
+                                  image: imgUrl,
+                                  imageUrl: imgUrl
+                                })
+                              }
+                            }}
+                            className="px-3 py-2 flex items-center justify-between gap-3 cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors group"
+                          >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <img
                                 src={imgUrl}
@@ -2579,13 +2623,25 @@ export default function Dispatch() {
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                                  {item.quantity || item.amount || 1} × {item.price || item.sum} RON
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums flex items-center gap-1.5">
+                                  <span>{qty} × {unitPrice || lineSum} RON</span>
+                                  {hasDiscount && (
+                                    <span className="px-1.5 py-0 rounded-full text-[9.5px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400">
+                                      -{discPct}%
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             </div>
-                            <div className="text-right shrink-0 font-semibold text-[12.5px] tabular-nums text-slate-900 dark:text-white">
-                              {formatMoney(item.sum || ((item.quantity || 1) * (item.price || 0)))}
+                            <div className="text-right shrink-0 tabular-nums">
+                              {hasDiscount && (
+                                <div className="text-[10.5px] line-through text-slate-400 leading-none mb-0.5">
+                                  {formatMoney(rawGross)}
+                                </div>
+                              )}
+                              <div className="font-semibold text-[12.5px] text-slate-900 dark:text-white">
+                                {formatMoney(lineSum)}
+                              </div>
                             </div>
                           </div>
                         )
@@ -2595,6 +2651,20 @@ export default function Dispatch() {
 
                   {/* 3. Date Client & Livrare side-by-side — ierarhie clară fără pill soup */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
+                    {(() => {
+                      const rawModalCustName = selectedOrder.customer?.name || ''
+                      const rawModalCustPhone = selectedOrder.customer?.phone || ''
+                      const hasModalRealPhone = Boolean(rawModalCustPhone && !String(rawModalCustPhone).includes('00000000'))
+                      const canRevealModalPii = isAdmin && (isPersonalCustomerName(rawModalCustName) || hasModalRealPhone)
+                      const isModalPiiShown = isAdmin && modalPiiRevealed
+                      const displayModalCustName = rawModalCustName
+                        ? (isModalPiiShown ? rawModalCustName : maskCustomerName(rawModalCustName))
+                        : t('dispatch.modal_customer_data', 'Client Nespecificat')
+                      const displayModalCustPhone = rawModalCustPhone
+                        ? (isModalPiiShown ? rawModalCustPhone : maskPhone(rawModalCustPhone))
+                        : t('dispatch.modal_no_phone', 'Fără număr de telefon')
+
+                      return (
                     <div className="apple-inset-card p-3.5 flex flex-col justify-between">
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -2610,9 +2680,32 @@ export default function Dispatch() {
                               <User size={11} />
                               <span>{language === 'ru' ? 'Досье 360°' : language === 'en' ? '360° Dossier' : 'Dosar 360°'}</span>
                             </button>
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-medium bg-black/[0.05] dark:bg-white/[0.08] text-slate-500 dark:text-slate-400" title="GDPR Protected">
-                              <ShieldCheck size={9.5} /> GDPR
-                            </span>
+                            {canRevealModalPii ? (
+                              <button
+                                type="button"
+                                onClick={() => setModalPiiRevealed(prev => !prev)}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
+                                  isModalPiiShown
+                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                    : 'bg-black/[0.05] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-black/[0.09] dark:hover:bg-white/[0.14]'
+                                }`}
+                                title={isModalPiiShown
+                                  ? (language === 'ru' ? 'Скрыть данные клиента (GDPR)' : language === 'en' ? 'Hide customer data (GDPR)' : 'Ascunde datele clientului (GDPR)')
+                                  : (language === 'ru' ? 'Показать имя и телефон (только Админ)' : language === 'en' ? 'Reveal name & phone (Admin only)' : 'Afișează nume și telefon (doar Admin)')}
+                              >
+                                {isModalPiiShown ? <EyeOff size={10.5} /> : <Eye size={10.5} />}
+                                <span>{isModalPiiShown
+                                  ? (language === 'ru' ? 'Скрыть' : language === 'en' ? 'Hide' : 'Ascunde')
+                                  : (language === 'ru' ? 'Показать' : language === 'en' ? 'Reveal' : 'Afișează')}</span>
+                              </button>
+                            ) : (
+                              <span
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-medium bg-black/[0.05] dark:bg-white/[0.08] text-slate-500 dark:text-slate-400"
+                                title={language === 'ru' ? 'Защищено GDPR (доступно только Админу)' : language === 'en' ? 'GDPR Protected (Admin only)' : 'Protejat GDPR (acces doar Admin)'}
+                              >
+                                <ShieldCheck size={9.5} /> GDPR
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -2621,17 +2714,27 @@ export default function Dispatch() {
                           onClick={(e) => openCustomerDossier(selectedOrder, e)}
                           className="font-semibold text-[14px] text-slate-900 dark:text-white hover:text-[#047857] dark:hover:text-[#10B981] text-left cursor-pointer leading-snug"
                         >
-                          {selectedOrder.customer?.name || t('dispatch.modal_customer_data', 'Client Nespecificat')}
+                          {displayModalCustName}
                         </button>
 
                         <div className="text-slate-500 dark:text-slate-400 mt-1 tabular-nums flex items-center gap-1.5 text-[11.5px]">
                           <Phone size={11} className="text-slate-400 shrink-0" />
-                          <span>{selectedOrder.customer?.phone || t('dispatch.modal_no_phone', 'Fără număr de telefon')}</span>
+                          <span>{displayModalCustPhone}</span>
                         </div>
 
                         <div className="text-slate-700 dark:text-slate-300 mt-1 flex items-start gap-1.5 text-[11.5px] leading-snug">
-                          <MapPin size={12} className="text-[#047857] dark:text-[#10B981] shrink-0 mt-0.5" />
-                          <span>{parsedAddr.streetAddress || t('dispatch.modal_dine_in_address', 'Servire în restaurant / Preluare')}</span>
+                          <MapPin size={12} className={`${isMissingClientGps ? 'text-amber-500' : 'text-[#047857] dark:text-[#10B981]'} shrink-0 mt-0.5`} />
+                          {isMissingClientGps ? (
+                            <span className="text-amber-700 dark:text-amber-300 font-medium">
+                              {language === 'ru'
+                                ? `${channelMetaLabel} не предоставляет адрес клиента (GDPR)`
+                                : language === 'en'
+                                  ? `${channelMetaLabel} does not provide customer address (GDPR)`
+                                  : `${channelMetaLabel} nu oferă adresa clientului (GDPR)`}
+                            </span>
+                          ) : (
+                            <span>{parsedAddr.streetAddress || t('dispatch.modal_dine_in_address', 'Servire în restaurant / Preluare')}</span>
+                          )}
                         </div>
 
                         {parsedAddr.buildingDetails.length > 0 && (
@@ -2639,9 +2742,8 @@ export default function Dispatch() {
                             {parsedAddr.buildingDetails.map((b, bIdx) => (
                               <span
                                 key={bIdx}
-                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium border ${
-                                  isDark ? 'bg-[#1C1C1E] border-white/10 text-slate-300' : 'bg-white border-black/[0.08] text-slate-700'
-                                }`}
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium border ${isDark ? 'bg-[#1C1C1E] border-white/10 text-slate-300' : 'bg-white border-black/[0.08] text-slate-700'
+                                  }`}
                               >
                                 <span className="text-slate-400">{b.label}:</span>
                                 <strong className="tabular-nums text-slate-900 dark:text-white">{b.value}</strong>
@@ -2651,14 +2753,15 @@ export default function Dispatch() {
                         )}
 
                         {parsedAddr.instructions && (
-                          <div className={`mt-2 px-2.5 py-1.5 rounded-lg border-l-[3px] border-amber-500 text-[11px] leading-snug ${
-                            isDark ? 'bg-amber-950/25 text-amber-200' : 'bg-amber-50/80 text-amber-900'
-                          }`}>
+                          <div className={`mt-2 px-2.5 py-1.5 rounded-lg border-l-[3px] border-amber-500 text-[11px] leading-snug ${isDark ? 'bg-amber-950/25 text-amber-200' : 'bg-amber-50/80 text-amber-900'
+                            }`}>
                             <div className="font-medium">{parsedAddr.instructions}</div>
                           </div>
                         )}
                       </div>
                     </div>
+                      )
+                    })()}
 
                     <div className="apple-inset-card p-3.5 flex flex-col justify-between">
                       <div>
@@ -2689,11 +2792,10 @@ export default function Dispatch() {
                               </div>
                             )}
                             {selectedOrder.timings?.unconfirmed_courier_delivery && (
-                              <div className={`mt-1.5 px-2 py-1 rounded-lg text-[10.5px] leading-snug border ${
-                                isDark
+                              <div className={`mt-1.5 px-2 py-1 rounded-lg text-[10.5px] leading-snug border ${isDark
                                   ? 'bg-amber-950/30 border-amber-800/50 text-amber-300'
                                   : 'bg-amber-50 border-amber-200/80 text-amber-800'
-                              }`}>
+                                }`}>
                                 {language === 'ru'
                                   ? `${selectedOrder.courier.company || 'Курьер'} не передаёт авто-статус «Доставлен» — точный статус по Live-трекингу.`
                                   : language === 'en'
@@ -2722,7 +2824,18 @@ export default function Dispatch() {
                         ) : selectedOrder.channel_type === 'kiosk' || selectedOrder.channel_type === 'casierie' ? (
                           <div className="text-[12px] text-slate-500 dark:text-slate-400">{t('dispatch.modal_courier_dine_in', 'Servire în restaurant (fără curier)')}</div>
                         ) : selectedOrder.platform === 'bolt' ? (
-                          <div className="text-[12px] text-emerald-700 dark:text-emerald-400 font-medium">{t('dispatch.modal_bolt_assigning', 'Curier Bolt (asignat automat de platformă)')}</div>
+                          <div className="space-y-1">
+                            <div className="text-[12px] text-emerald-700 dark:text-emerald-400 font-medium">{t('dispatch.modal_bolt_assigning', 'Curier Bolt (asignat automat de platformă)')}</div>
+                            {isMissingClientGps && (
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {language === 'ru'
+                                  ? 'Bolt Food не передаёт адрес/GPS клиента и маршрут (GDPR).'
+                                  : language === 'en'
+                                    ? 'Bolt Food withholds customer address/GPS and route (GDPR).'
+                                    : 'Bolt Food nu transmite adresa/GPS-ul clientului și traseul (GDPR).'}
+                              </div>
+                            )}
+                          </div>
                         ) : selectedOrder.platform === 'glovo' ? (
                           <div className="text-[12px] text-slate-500 dark:text-slate-400">{t('dispatch.modal_glovo_no_contact', 'Asignat direct de Glovo (contact neexpus prin iiko)')}</div>
                         ) : selectedOrder.platform === 'wolt' ? (
@@ -2758,6 +2871,13 @@ export default function Dispatch() {
           </div>
         )
       })()}
+
+      {/* 7. FIȘĂ PRODUS LIVE DIN SYRVE/IIKO (POZĂ MARE, GRAMAJ, CALORII, INGREDIENTE, ALERGENI) */}
+      <ProductDetailsSheet
+        product={selectedProductItem}
+        brandName={selectedOrder?.brand_name || selectedOrder?.restaurant_name || ''}
+        onClose={() => setSelectedProductItem(null)}
+      />
 
     </div>
   )

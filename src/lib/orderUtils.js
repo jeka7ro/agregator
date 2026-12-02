@@ -210,24 +210,43 @@ export function normalizeCity(cityName = '') {
 }
 
 // ─── GDPR PRIVACY HELPERS ───
+const GENERIC_NON_PII_NAME_RE = /^(?:client(?:\s+casierie(?:\s*\(pos\))?|\s+livrare|\s+nespecificat|\s+kiosk|\s+online|\s+anonim)?|casierie(?:\s*\(pos\))?|касса(?:\s*\(pos\))?|cashier(?:\s*\(pos\))?|клиент(?:\s+доставки)?|delivery\s+customer|comand[aă](?:\s|$).*|заказ(?:\s|$).*|order(?:\s|$).*|masa\s*#.*|livrare|доставка|delivery|ridicare\s+pe\s+loc|kiosk.*|anonim|anonymous|—|-)$/i
+
 export function maskPhone(phone = '') {
   if (!phone) return ''
   const clean = String(phone).trim()
+  if (!clean) return ''
   if (clean.length < 6) return '••••••'
   const start = clean.slice(0, 4)
   const end = clean.slice(-2)
   return `${start} ••• •${end}`
 }
 
+export function isPersonalCustomerName(name = '') {
+  const trimmed = String(name || '').trim()
+  if (!trimmed) return false
+  if (GENERIC_NON_PII_NAME_RE.test(trimmed)) return false
+  return true
+}
+
 export function maskCustomerName(name = '') {
   if (!name) return ''
-  const trimmed = name.trim()
-  if (trimmed.toLowerCase().includes('client casierie') || trimmed.toLowerCase().includes('comandă') || trimmed.toLowerCase().includes('masa #')) {
+  const trimmed = String(name).trim()
+  if (!trimmed || !isPersonalCustomerName(trimmed)) {
     return trimmed
   }
-  const parts = trimmed.split(/\s+/)
-  if (parts.length === 1) return parts[0]
-  return `${parts[0]} ${parts.slice(1).map(p => p[0]?.toUpperCase() + '.').join(' ')}`
+  const parts = trimmed.split(/\s+/).filter(Boolean)
+  return parts.map((part, idx) => {
+    // Inițială deja prescurtată (ex: "T." la final de "David T.") — păstrăm litera + punct
+    if (idx > 0 && /^[\p{L}]\.?$/u.test(part)) {
+      return part.endsWith('.') ? part : `${part}.`
+    }
+    const chars = Array.from(part)
+    if (chars.length <= 1) return '•'
+    const first = chars[0]
+    const dotCount = Math.min(4, Math.max(2, chars.length - 1))
+    return `${first}${'•'.repeat(dotCount)}`
+  }).join(' ')
 }
 
 export function maskAddress(address = '') {

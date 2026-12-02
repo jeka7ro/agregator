@@ -3,6 +3,8 @@ export const translations = {
     common: {
       all: 'Toate',
       all_brands: 'Toate Brandurile',
+      brand: 'Brand',
+      reset: 'Resetează',
       active: 'Activ',
       inactive: 'Inactiv',
       only_active: 'Doar Active',
@@ -175,6 +177,7 @@ export const translations = {
     },
     dispatch: {
       title: 'Dispecerat Live · Dashboard Manager',
+      stage_filter_label: 'Etapă comenzi',
       subtitle: 'Monitorizare operativă comenzi azi, timpi bucătărie & livrare, audit STOP agregatori.',
       kpi_today_sales: 'Vânzări Azi',
       kpi_today_orders: 'bonuri azi',
@@ -444,6 +447,7 @@ export const translations = {
     },
     settings: {
       title: 'Configurare & Rețea',
+      th_dossier: 'Dosar Tehnic',
       subtitle: 'Gestiunea restaurantelor, adreselor fizice, link-urilor către platforme și declanșarea comenzilor manuale.',
       trigger_monitoring: 'Scanare Rețea',
       trigger_sales_sync: 'Sync iiko',
@@ -665,6 +669,8 @@ export const translations = {
     common: {
       all: 'All',
       all_brands: 'All Brands',
+      brand: 'Brand',
+      reset: 'Reset',
       active: 'Active',
       inactive: 'Inactive',
       only_active: 'Active Only',
@@ -837,6 +843,7 @@ export const translations = {
     },
     dispatch: {
       title: 'Operations Center · Live Dispatch',
+      stage_filter_label: 'Order stage',
       subtitle: 'Live operations monitoring for today\'s orders, kitchen & courier SLAs, aggregator STOP audit.',
       kpi_today_sales: 'Today\'s Sales',
       kpi_today_orders: 'orders today',
@@ -1106,6 +1113,7 @@ export const translations = {
     },
     settings: {
       title: 'Settings & Network',
+      th_dossier: 'Technical Dossier',
       subtitle: 'Manage restaurants, physical addresses, platform links, and manual trigger commands.',
       trigger_monitoring: 'Scan Network',
       trigger_sales_sync: 'Sync iiko',
@@ -1327,6 +1335,8 @@ export const translations = {
     common: {
       all: 'Все',
       all_brands: 'Все бренды',
+      brand: 'Бренд',
+      reset: 'Сбросить',
       active: 'Активен',
       inactive: 'Неактивен',
       only_active: 'Только активные',
@@ -1499,6 +1509,7 @@ export const translations = {
     },
     dispatch: {
       title: 'Панель Управления · Диспетчерская Live',
+      stage_filter_label: 'Этап заказов',
       subtitle: 'Оперативное отслеживание сегодняшних заказов, тайминги кухни и курьеров, аудит СТОП агрегаторов.',
       kpi_today_sales: 'Продажи Сегодня',
       kpi_today_orders: 'чеков сегодня',
@@ -1768,6 +1779,7 @@ export const translations = {
     },
     settings: {
       title: 'Настройки и сеть',
+      th_dossier: 'Карточка',
       subtitle: 'Управление ресторанами, адресами, ссылками на платформы и запуск ручных команд.',
       trigger_monitoring: 'Сканировать',
       trigger_sales_sync: 'Sync iiko',

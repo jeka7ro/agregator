@@ -25,10 +25,10 @@ import { webhookService } from './services/webhook-service.js'
 import { reviewsService } from './services/reviews-service.js'
 import { customersService } from './services/customers-service.js'
 import { usersService } from './services/users-service.js'
-import { ReputationScraper } from './scrapers/reputation-scraper.js'
 import { enrichOrderItems, matchProductImage } from './services/product-matcher.js'
 import { runFullLivePlatformScan } from '../../lib/live-platform-checkers.js'
 import { resolveExactKitchen } from '../../lib/restaurant-locations.js'
+import { auditSingleRestaurantMenu, loadProductHistoryRegistry, lookupSyrveProductInfo } from '../../lib/menu-audit.js'
 import './index.js' // Start all cron jobs in the background
 
 // --- Prevent Puppeteer / Node crashes on unhandled errors ---
@@ -832,12 +832,11 @@ app.post('/api/webhooks/email-review', async (req, res) => {
 
 app.post('/api/reviews/scrape-portals', async (req, res) => {
     try {
-        const scraper = new ReputationScraper()
-        // Run async and return status
-        scraper.runAllScrapes().catch(e => console.warn('[ReputationScraper] Background error:', e.message))
+        const result = await reviewsService.syncFromGmail()
         res.json({
             success: true,
-            message: 'Scanarea portalurilor Glovo Partner & Wolt Merchant a fost pornită în fundal (folosind sesiunea glovo-cookies.json).'
+            added: result?.added || 0,
+            message: 'Sincronizare live recenzii Gmail / Google Business finalizată (fără date simulate).'
         })
     } catch (err) {
         res.status(500).json({ success: false, error: err.message })
@@ -4158,8 +4157,13 @@ app.get('/api/dispatch/live', async (req, res) => {
             )
             const tDelivered = (rawTimings.isCourierActiveOnWay || rawTimings.isCourierWaitingAtRest || isUnconfirmedLiveCourier) ? null : tDeliveredRaw
 
+            const tCompleteBefore = parseIikoTs(rawTimings.completeBefore)
+            const isScheduledFuture = Boolean(isPreOrder || (tCreated && tCompleteBefore && (tCompleteBefore.getTime() - tCreated.getTime()) > 105 * 60000))
             const realCookMin = (cookStartTs && tCooked) ? Math.max(1, Math.round((tCooked - cookStartTs) / 60000)) : null
-            const realWaitMin = (tCooked && tSended) ? Math.max(0, Math.round((tSended - tCooked) / 60000)) : null
+            const rawWaitMin = (tCooked && tSended) ? Math.max(0, Math.round((tSended - tCooked) / 60000)) : null
+            const realWaitMin = (rawWaitMin !== null && isScheduledFuture && rawWaitMin > 90 && (!tCompleteBefore || tSended.getTime() <= tCompleteBefore.getTime() + 15 * 60000))
+                ? 0
+                : rawWaitMin
             const realDelivMin = (tSended && tDelivered) ? Math.max(0, Math.round((tDelivered - tSended) / 60000)) : null
             const realTotalMin = (cookStartTs && tDelivered) ? Math.max(1, Math.round((tDelivered - cookStartTs) / 60000)) : null
             const isClosedAtHandoff = Boolean(
@@ -4175,7 +4179,7 @@ app.get('/api/dispatch/live', async (req, res) => {
                     statusColor = 'emerald'
                     deliveredCount++
                     kTime = realCookMin !== null ? realCookMin : (realTotalMin || 15)
-                    wTime = realWaitMin !== null ? realWaitMin : 0
+                    wTime = isInRestaurant ? 0 : (realWaitMin !== null ? realWaitMin : 0)
                     dTime = (isInRestaurant || isClosedAtHandoff) ? 0 : (realDelivMin !== null ? realDelivMin : 0)
                 } else if (rawTimings.isCourierWaitingAtRest && elapsedMin <= 120) {
                     stage = 'ready'
@@ -7074,6 +7078,83 @@ app.get('/api/own-brands/stopped-products', async (req, res) => {
     } catch (err) {
         console.error('[API] own-brands/stopped-products error:', err.message)
         res.status(500).json({ success: false, error: err.message })
+    }
+})
+
+// Live Menu Audit (Glovo + Wolt vs iiko nomenclature & stop-list) + Product History Timeline
+app.get('/api/monitoring/menu-audit', async (req, res) => {
+    try {
+        const restaurantId = String(req.query.restaurantId || '').trim()
+        const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true'
+        if (!restaurantId) {
+            return res.status(400).json({ success: false, error: 'restaurantId is required' })
+        }
+        let restaurant = null
+        try {
+            const { data } = await supabase.from('restaurants').select('*').eq('id', restaurantId).maybeSingle()
+            if (data) restaurant = data
+        } catch (_) { }
+        if (!restaurant) {
+            const cachedRests = loadRestaurantsCache() || []
+            restaurant = cachedRests.find(r => r.id === restaurantId) || null
+        }
+        if (!restaurant) {
+            return res.status(404).json({ success: false, error: 'Restaurant not found' })
+        }
+        if (!forceRefresh) {
+            const reg = await loadProductHistoryRegistry(supabase)
+            const snap = reg.snapshots?.[restaurantId]?.snapshot
+            if (snap) {
+                const hist = (reg.events || []).filter(e => e.restaurant_id === restaurantId).slice(0, 60)
+                return res.json({ success: true, cached: true, ...snap, history: hist })
+            }
+        }
+        const audit = await auditSingleRestaurantMenu({ restaurant, supabase, persist: true })
+        return res.json({ success: true, cached: false, ...audit })
+    } catch (err) {
+        console.error('[API] monitoring/menu-audit error:', err.message)
+        return res.status(500).json({ success: false, error: err.message })
+    }
+})
+
+app.get('/api/monitoring/product-history', async (req, res) => {
+    try {
+        const restaurantId = String(req.query.restaurantId || '').trim()
+        const platform = String(req.query.platform || '').trim().toLowerCase()
+        const onlyOpen = req.query.open === '1'
+        const reg = await loadProductHistoryRegistry(supabase)
+        let events = Array.isArray(reg.events) ? reg.events : []
+        if (restaurantId) events = events.filter(e => e.restaurant_id === restaurantId)
+        if (platform && platform !== 'all') events = events.filter(e => e.platform === platform)
+        if (onlyOpen) events = events.filter(e => !e.ended_at)
+        const summaryByRestaurant = {}
+        for (const [rid, s] of Object.entries(reg.snapshots || {})) {
+            summaryByRestaurant[rid] = {
+                checked_at: s.checked_at,
+                iiko_total: s.iiko_total,
+                iiko_stop_count: s.iiko_stop_count,
+                glovo_missing: s.glovo_missing,
+                glovo_desync: s.glovo_desync,
+                wolt_missing: s.wolt_missing,
+                wolt_desync: s.wolt_desync
+            }
+        }
+        return res.json({ success: true, total: events.length, events: events.slice(0, 200), snapshots: summaryByRestaurant })
+    } catch (err) {
+        return res.status(500).json({ success: false, error: err.message })
+    }
+})
+
+app.get('/api/catalog/product-info', async (req, res) => {
+    try {
+        const name = String(req.query.name || '').trim()
+        const brand = String(req.query.brand || '').trim()
+        if (!name) return res.status(400).json({ success: false, error: 'name is required' })
+        const info = await lookupSyrveProductInfo({ name, brand })
+        res.set('Cache-Control', 'public, max-age=300')
+        return res.json({ success: true, ...info })
+    } catch (err) {
+        return res.status(500).json({ success: false, error: err.message })
     }
 })
 

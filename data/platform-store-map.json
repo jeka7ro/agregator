@@ -563,8 +563,8 @@
   "93adc853-0aa8-4659-8156-8e4ebe1a04ee": {
     "name": "Smash Me Cluj (Crunch)",
     "city": "CLUJ",
-    "wolt_id": "67dc3f5b2e58c74a8f351224",
-    "wolt_slug": "smash-me-67dc3f5b2e58c74a8f351224",
+    "wolt_id": "6a2951eed236e475d034947b",
+    "wolt_slug": "crunch-vivo-cluj-6a2951eed236e475d034947b",
     "bolt_provider_id": 922580,
     "bolt_name": "Crunch Vivo",
     "glovo_url": "https://glovoapp.com/ro/ro/cluj-napoca/stores/smash-me-clj",
@@ -576,7 +576,7 @@
   "279e862d-9036-4843-9bcc-69580afe97e0": {
     "name": "Smash Me Constanta (Crunch)",
     "city": "CONSTANTA",
-    "wolt_id": "690088cf9855699872d4fcd1",
+    "wolt_id": "69f993b1ada408041e3933b8",
     "wolt_slug": "cru-u-unch-69f993b1ada408041e3933b8",
     "bolt_provider_id": 200855,
     "bolt_name": "Crunch City Park",
@@ -655,7 +655,7 @@
     "name": "Smash Me Constanta (Smash Me)",
     "city": "CONSTANTA",
     "wolt_id": "690088cf9855699872d4fcd1",
-    "wolt_slug": "cru-u-unch-69f993b1ada408041e3933b8",
+    "wolt_slug": "smash-me-city-park-690088cf9855699872d4fcd1",
     "bolt_provider_id": 200855,
     "bolt_name": "Crunch City Park",
     "glovo_url": "https://glovoapp.com/ro/ro/constanta/stores/smash-me",
