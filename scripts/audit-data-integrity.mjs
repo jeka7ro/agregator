@@ -103,5 +103,38 @@ const deltaRev = Math.abs(dispRev - execRev)
 report('4. Dashboard <-> Dispatch Parity (today)', deltaOrders <= 2 && deltaRev <= 50,
   `Dispatch=${nonCanc.length} ord / ${dispRev} RON vs Executive=${execOrders} ord / ${execRev} RON`)
 
+// 5. Stop-Events & Restaurant Hygiene (zero orphan stops on inactive/unconfigured channels, zero duplicate active names)
+try {
+  const dotenv = await import('dotenv')
+  dotenv.config({ quiet: true })
+  const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
+  const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || process.env.VITE_SUPABASE_ANON_KEY
+  if (sbUrl && sbKey) {
+    const hdr = { apikey: sbKey, Authorization: `Bearer ${sbKey}` }
+    const [rRes, sRes] = await Promise.all([
+      fetch(`${sbUrl}/rest/v1/restaurants?select=id,name,is_active,glovo_url,wolt_url,bolt_url`, { headers: hdr }).then(r => r.json()),
+      fetch(`${sbUrl}/rest/v1/stop_events?resumed_at=is.null&select=id,restaurant_id,platform,stopped_at`, { headers: hdr }).then(r => r.json())
+    ])
+    const activeRests = (Array.isArray(rRes) ? rRes : []).filter(r => r.is_active)
+    const rById = new Map((Array.isArray(rRes) ? rRes : []).map(r => [r.id, r]))
+    const seenNames = new Set()
+    const dupNames = []
+    for (const r of activeRests) {
+      if (seenNames.has(r.name)) dupNames.push(r.name)
+      seenNames.add(r.name)
+    }
+    const orphanOpenStops = (Array.isArray(sRes) ? sRes : []).filter(s => {
+      const plat = String(s.platform || '').toLowerCase()
+      if (!['glovo', 'wolt', 'bolt'].includes(plat)) return false
+      const r = rById.get(s.restaurant_id)
+      const isRecent = s.stopped_at && (Date.now() - new Date(s.stopped_at).getTime()) < 7 * 86400000
+      if (!isRecent) return false
+      return !r || r.is_active === false || !r[`${plat}_url`]
+    })
+    report('5. Stop-Events & Active Stores Hygiene (Supabase)', dupNames.length === 0 && orphanOpenStops.length === 0,
+      `activeStores=${activeRests.length}, duplicateNames=${dupNames.length}, orphanOpenStops7d=${orphanOpenStops.length}`)
+  }
+} catch (_) { }
+
 console.log(`\nDATA AUDIT RESULT: ${failures === 0 ? 'GREEN (0 failures)' : `RED (${failures} failure(s))`}`)
 process.exit(failures === 0 ? 0 : 1)

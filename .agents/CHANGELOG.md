@@ -1,5 +1,22 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-02 21:24 — Hardening Zero-Fake / Zero-Mock + Confirmare 2-Verificări STOP + Curățare Automată Orfani
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Șterse cele `4` stop-uri false de azi (`02.12`) din Supabase:** `14:30 CONSTANTA Crunch Glovo` (rămas din tranziția `14:28→14:55`) + cele `3` de la `21:05/21:10` Bolt Poki Woki (`BUC UNIRII`, `BUC CEAIKOVSKI`, `TIMISOARA`).
+  - **Protecție structurală anti-stop-uri false ([live-platform-checkers.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/live-platform-checkers.js)):**
+    1. **Regula 2 verificări consecutive:** un `stop_event` (și alerta Telegram) se deschide DOAR dacă și scanarea anterioară (`2–16 min` în urmă) a confirmat indisponibilitatea (elimină 100% blip-urile de 1 minut sau lipsa momentană de curieri Bolt).
+    2. **Fereastră sigură de program (`11:10 – 20:45 RO` implicit, sau `-20m` înainte de ora de închidere configurată)** + recunoaștere `"Closing at ..."` / `"Închide la..."` în `isScheduledHoursMessage`.
+    3. **Curățare automată stop-uri orfane:** orice stop deschis al unui restaurant dezactivat sau al unei platforme fără URL (`*_url = null`) se șterge automat la scanare.
+  - **Eliminare 100% a tuturor fallback-urilor sintetice/fake rămase ([api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js), [api-server.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/api-server.js), [useLiveDispatch.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/hooks/useLiveDispatch.js), [Dispatch.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/Dispatch.jsx)):**
+    - Șterse formulele sintetice pe hash (`7 + order_id.charCodeAt(0) % 5`, `28 + order_id.charCodeAt(0) % 13`, `leadTime * 0.45 / 0.18`), fallback-urile `realCookMin || 16`, `kTime = 16; wTime = 6` și constantele fake de KPI `|| 14.5`, `|| 6.8`, `|| 23.4`, `|| 44.7` (inclusiv în `DEFAULT_KPIS`).
+    - Dacă iiko nu are timestamp-uri pentru o comandă sau o platformă nu oferă timp de livrare, backend-ul trimite `0` (fără a polua mediile reale `kitchenTimes`/`totalTimes`), iar UI-ul afișează onest `—` (nu `0 min` sau `16 min`).
+    - Filtrat `stopAuditLog` să nu mai afișeze niciodată stop-uri de pe restaurante dezactivate sau canale scoase (`*_url = null`).
+  - **Gardă automată permanentă Anti-Fake în [run_prepush_audit.py](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/.agents/skills/audit-gatekeeper/scripts/run_prepush_audit.py) & Vector 5 în [audit-data-integrity.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/scripts/audit-data-integrity.mjs):** blochează automat cu `🔴 BLOCAT` orice commit viitor care încearcă să reintroducă `charCodeAt()%`, `|| 14.5 / 6.8 / 23.4 / 44.7`, `|| 16` sau `mockFetch*`, și verifică live în Supabase `0` dubluri + `0` stop-uri orfane.
+- **Fișiere:** `lib/live-platform-checkers.js`, `netlify/functions/api.js`, `workers/src/api-server.js`, `src/hooks/useLiveDispatch.js`, `src/pages/Dispatch.jsx`, `scripts/audit-data-integrity.mjs`, `.agents/skills/audit-gatekeeper/scripts/run_prepush_audit.py`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (pushed & deployed pe Netlify producție)
+- **Build / Teste:** `node --check` OK; `npm run build` OK; `node scripts/audit-data-integrity.mjs` GREEN (`5/5 PASS`); `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
 ### 2026-12-02 14:53 — Izolare Canale Neconfigurate (Fără „Lipsă / N/A” pe Platforme Inexistente) + Curățare Constanța City Park
 - **Autor:** Antigravity
 - **Ce s-a făcut:**

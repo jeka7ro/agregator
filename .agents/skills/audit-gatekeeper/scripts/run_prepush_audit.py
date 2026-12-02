@@ -294,6 +294,29 @@ def vector_4_ui_and_architecture(skip_build=False):
     if "buildCourierDetourPath(" in route_map_src or "const detourLatLngs = null" not in route_map_src:
         issues.append("`src/components/OrderLiveRouteMap.jsx` are încă activă generarea buclei sintetice pe hartă")
 
+    # 2b. Interdicție STRICTĂ Zero-Fake / Zero-Mock pe ambele backend-uri și hook-uri KPI
+    checks_run += 1
+    anti_fake_targets = (
+        "netlify/functions/api.js",
+        "workers/src/api-server.js",
+        "src/hooks/useLiveDispatch.js",
+        "lib/live-platform-checkers.js",
+    )
+    forbidden_patterns = [
+        (r"charCodeAt\(\s*0\s*\)\s*%", "timpi falși calculați din charCodeAt()%"),
+        (r"\|\|\s*14\.5\b", "fallback KPI fals `|| 14.5`"),
+        (r"\|\|\s*6\.8\b", "fallback KPI fals `|| 6.8`"),
+        (r"\|\|\s*23\.4\b", "fallback KPI fals `|| 23.4`"),
+        (r"\|\|\s*44\.7\b", "fallback KPI fals `|| 44.7`"),
+        (r"realCookMin\s*\|\|\s*16\b", "fallback timp bucătărie fals `|| 16`"),
+        (r"mockFetch[A-Za-z]+\(", "apel funcție mock (`mockFetch*`)"),
+    ]
+    for fpath in anti_fake_targets:
+        f_src = read_text(fpath)
+        for rx, desc in forbidden_patterns:
+            if re.search(rx, f_src):
+                issues.append(f"Cod FAKE/MOCK interzis detectat în `{fpath}`: {desc}")
+
     # 3. Verificare chei duplicate în `SYRVE_DISH_IMAGES` din `src/lib/productImages.js`
     checks_run += 1
     prod_img_src = read_text("src/lib/productImages.js")

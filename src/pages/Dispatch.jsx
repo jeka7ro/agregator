@@ -1514,8 +1514,8 @@ export default function Dispatch() {
           </div>
           <div className="mt-1.5">
             <div className="flex items-baseline gap-1">
-              <span className="text-[20px] font-bold tracking-tight tabular-nums text-slate-900 dark:text-white leading-tight">{calculatedKpis.avg_kitchen_time}</span>
-              <span className="text-[11px] font-medium text-slate-400">{language === 'ru' ? 'мин' : 'min'}</span>
+              <span className="text-[20px] font-bold tracking-tight tabular-nums text-slate-900 dark:text-white leading-tight">{calculatedKpis.avg_kitchen_time > 0 ? calculatedKpis.avg_kitchen_time : '—'}</span>
+              {calculatedKpis.avg_kitchen_time > 0 && <span className="text-[11px] font-medium text-slate-400">{language === 'ru' ? 'мин' : 'min'}</span>}
             </div>
             <div className="mt-1">
               <span className={`inline-block px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${getTimingColor(calculatedKpis.avg_kitchen_time, 15)}`}>
@@ -1534,8 +1534,8 @@ export default function Dispatch() {
           </div>
           <div className="mt-1.5">
             <div className="flex items-baseline gap-1">
-              <span className="text-[20px] font-bold tracking-tight tabular-nums text-slate-900 dark:text-white leading-tight">{calculatedKpis.avg_courier_wait_time}</span>
-              <span className="text-[11px] font-medium text-slate-400">{language === 'ru' ? 'мин' : 'min'}</span>
+              <span className="text-[20px] font-bold tracking-tight tabular-nums text-slate-900 dark:text-white leading-tight">{calculatedKpis.avg_courier_wait_time > 0 ? calculatedKpis.avg_courier_wait_time : '—'}</span>
+              {calculatedKpis.avg_courier_wait_time > 0 && <span className="text-[11px] font-medium text-slate-400">{language === 'ru' ? 'мин' : 'min'}</span>}
             </div>
             <div className="mt-1">
               <span className={`inline-block px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${getTimingColor(calculatedKpis.avg_courier_wait_time, 8)}`}>
@@ -1554,8 +1554,8 @@ export default function Dispatch() {
           </div>
           <div className="mt-1.5">
             <div className="flex items-baseline gap-1">
-              <span className="text-[20px] font-bold tracking-tight tabular-nums text-slate-900 dark:text-white leading-tight">{calculatedKpis.avg_delivery_time}</span>
-              <span className="text-[11px] font-medium text-slate-400">{language === 'ru' ? 'мин' : 'min'}</span>
+              <span className="text-[20px] font-bold tracking-tight tabular-nums text-slate-900 dark:text-white leading-tight">{calculatedKpis.avg_delivery_time > 0 ? calculatedKpis.avg_delivery_time : '—'}</span>
+              {calculatedKpis.avg_delivery_time > 0 && <span className="text-[11px] font-medium text-slate-400">{language === 'ru' ? 'мин' : 'min'}</span>}
             </div>
             <div className="mt-1">
               <span className={`inline-block max-w-full truncate px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${getTimingColor(calculatedKpis.avg_delivery_time, 30)}`}>
@@ -1574,8 +1574,8 @@ export default function Dispatch() {
           </div>
           <div className="mt-1.5">
             <div className="flex items-baseline gap-1">
-              <span className="text-[20px] font-bold tracking-tight tabular-nums text-slate-900 dark:text-white leading-tight">{calculatedKpis.avg_total_time}</span>
-              <span className="text-[11px] font-medium text-slate-400">{language === 'ru' ? 'мин' : 'min'}</span>
+              <span className="text-[20px] font-bold tracking-tight tabular-nums text-slate-900 dark:text-white leading-tight">{calculatedKpis.avg_total_time > 0 ? calculatedKpis.avg_total_time : '—'}</span>
+              {calculatedKpis.avg_total_time > 0 && <span className="text-[11px] font-medium text-slate-400">{language === 'ru' ? 'мин' : 'min'}</span>}
             </div>
             <div className="mt-1">
               <span className={`inline-block px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${getTimingColor(calculatedKpis.avg_total_time, 45)}`}>
@@ -2312,10 +2312,10 @@ export default function Dispatch() {
                         </span>
                       </td>
                       <td className="py-3 px-3 text-center font-bold tabular-nums text-slate-700 dark:text-slate-300">
-                        {log.last_5_kitchen_avg_min} {language === 'ru' ? 'мин' : 'min'}
+                        {log.last_5_kitchen_avg_min > 0 ? `${log.last_5_kitchen_avg_min} ${language === 'ru' ? 'мин' : 'min'}` : <span className="text-slate-400 font-normal">—</span>}
                       </td>
                       <td className="py-3 px-3 text-center font-bold tabular-nums text-slate-700 dark:text-slate-300">
-                        {log.last_5_delivery_avg_min} {language === 'ru' ? 'мин' : 'min'}
+                        {log.last_5_delivery_avg_min > 0 ? `${log.last_5_delivery_avg_min} ${language === 'ru' ? 'мин' : 'min'}` : <span className="text-slate-400 font-normal">—</span>}
                       </td>
                       <td className="py-3 px-3 text-slate-600 dark:text-slate-400 max-w-[240px] truncate" title={log.reason}>
                         {log.reason || 'Depășire timpi bucătărie'}

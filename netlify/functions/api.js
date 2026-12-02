@@ -2523,7 +2523,7 @@ export default async (req, context) => {
             stageLabel = isInRestaurant ? 'Servit în Restaurant' : 'Livrat'
             statusColor = 'emerald'
             deliveredCount++
-            kTime = realCookMin !== null ? realCookMin : (realTotalMin || 15)
+            kTime = realCookMin !== null ? realCookMin : (realTotalMin !== null ? realTotalMin : 0)
             wTime = isInRestaurant ? 0 : (realWaitMin !== null ? realWaitMin : 0)
             dTime = (isInRestaurant || isClosedAtHandoff) ? 0 : (realDelivMin !== null ? realDelivMin : 0)
           } else if (rawTimings.isCourierWaitingAtRest && elapsedMin <= 120) {
@@ -2531,8 +2531,8 @@ export default async (req, context) => {
             stageLabel = 'Gata / Așteaptă Curier'
             statusColor = 'purple'
             waitingCourierCount++
-            kTime = realCookMin || Math.min(20, Math.max(1, elapsedMin))
-            wTime = tCooked ? Math.max(1, Math.round((Date.now() - tCooked.getTime()) / 60000)) : Math.max(1, elapsedMin - kTime)
+            kTime = realCookMin !== null ? realCookMin : 0
+            wTime = tCooked ? Math.max(1, Math.round((Date.now() - tCooked.getTime()) / 60000)) : 0
             dTime = 0
           } else if (tSended || rawStatus === 'onway' || rawTimings.isCourierActiveOnWay || isUnconfirmedLiveCourier) {
             if (elapsedMin <= 120) {
@@ -2540,15 +2540,15 @@ export default async (req, context) => {
               stageLabel = 'La Curier (Pe drum)'
               statusColor = 'indigo'
               onWayCount++
-              kTime = realCookMin || 16
+              kTime = realCookMin !== null ? realCookMin : 0
               wTime = realWaitMin !== null ? realWaitMin : 0
-              dTime = handoffRefTs ? Math.max(1, Math.round((Date.now() - handoffRefTs.getTime()) / 60000)) : Math.max(1, elapsedMin - kTime - wTime)
+              dTime = handoffRefTs ? Math.max(1, Math.round((Date.now() - handoffRefTs.getTime()) / 60000)) : 0
             } else {
               stage = 'delivered'
               stageLabel = isInRestaurant ? 'Servit în Restaurant' : 'Livrat'
               statusColor = 'emerald'
               deliveredCount++
-              kTime = realCookMin || 16
+              kTime = realCookMin !== null ? realCookMin : 0
               wTime = realWaitMin !== null ? realWaitMin : 0
               dTime = realDelivMin !== null ? realDelivMin : 0
             }
@@ -2558,15 +2558,15 @@ export default async (req, context) => {
               stageLabel = 'Gata / Așteaptă Curier'
               statusColor = 'purple'
               waitingCourierCount++
-              kTime = realCookMin || Math.min(20, Math.max(1, elapsedMin))
-              wTime = tCooked ? Math.max(1, Math.round((Date.now() - tCooked.getTime()) / 60000)) : Math.max(1, elapsedMin - kTime)
+              kTime = realCookMin !== null ? realCookMin : 0
+              wTime = tCooked ? Math.max(1, Math.round((Date.now() - tCooked.getTime()) / 60000)) : 0
               dTime = 0
             } else {
               stage = 'delivered'
               stageLabel = isInRestaurant ? 'Servit în Restaurant' : 'Livrat'
               statusColor = 'emerald'
               deliveredCount++
-              kTime = realCookMin || 16
+              kTime = realCookMin !== null ? realCookMin : 0
               wTime = 0
               dTime = 0
             }
@@ -2584,7 +2584,7 @@ export default async (req, context) => {
               stageLabel = isInRestaurant ? 'Servit în Restaurant' : 'Livrat'
               statusColor = 'emerald'
               deliveredCount++
-              kTime = realCookMin || 16
+              kTime = realCookMin !== null ? realCookMin : 0
               wTime = 0
               dTime = 0
             }
@@ -2609,15 +2609,12 @@ export default async (req, context) => {
             stageLabel = isInRestaurant ? 'Servit în Restaurant' : 'Livrat'
             statusColor = 'emerald'
             deliveredCount++
-            kTime = realCookMin || 16
+            kTime = realCookMin !== null ? realCookMin : 0
             wTime = 0
             dTime = 0
           }
         } else if (isInRestaurant) {
-          // In-restaurant orders (Kiosk & Casierie / POS) DO NOT have couriers or on_way delivery
-          // NOTE: Syrve/iiko closes the fiscal check ("Closed") immediately upon payment at Kiosk/POS.
-          // However, preparing burgers, sushi, or poke takes 5-8 minutes.
-          // An order placed < 7 min ago is STILL being prepared in the kitchen, not yet served!
+          // In-restaurant orders (Kiosk & Casierie / POS) DO NOT have couriers or on_way delivery — ZERO invented timings!
           if (elapsedMin <= 2) {
             stage = 'wait_cooking'
             stageLabel = 'În Așteptare Bucătărie'
@@ -2639,17 +2636,12 @@ export default async (req, context) => {
             stageLabel = 'Servit în Restaurant'
             statusColor = 'emerald'
             deliveredCount++
-            // For recently completed orders (<= 20 min): use exact elapsed time (NEVER fake Math.max(4, ...))
-            // For historical orders (> 20 min): realistic restaurant preparation SLA (7-11 min)
-            const leadTime = (elapsedMin <= 20) ? elapsedMin : (7 + (o.order_id?.charCodeAt(0) % 5 || 2))
-            kTime = leadTime
+            kTime = realCookMin !== null ? realCookMin : (elapsedMin <= 20 ? elapsedMin : 0)
             wTime = 0
             dTime = 0
           }
         } else {
-          // Delivery orders (Glovo, Wolt, Bolt, Own delivery)
-          // Delivery SLA is 25-45 minutes. Syrve "Closed" status only means check is printed/paid at register.
-          // A delivery order is physically delivered only after full delivery cycle (> 45 min) or explicit webhook delivery status (>= 25 min).
+          // Delivery orders without exact iiko timestamps — NEVER fabricate synthetic timings!
           if (elapsedMin <= 5) {
             stage = 'wait_cooking'
             stageLabel = 'În Așteptare Bucătărie'
@@ -2671,28 +2663,25 @@ export default async (req, context) => {
             stageLabel = 'Gata / Așteaptă Curier'
             statusColor = 'purple'
             waitingCourierCount++
-            kTime = 16
-            wTime = Math.max(1, elapsedMin - 16)
+            kTime = realCookMin !== null ? realCookMin : 0
+            wTime = 0
             dTime = 0
           } else if (elapsedMin <= 45 && !(isExplicitlyDelivered && elapsedMin >= 25)) {
             stage = 'on_way'
             stageLabel = 'La Curier (Pe drum)'
             statusColor = 'indigo'
             onWayCount++
-            kTime = 16
-            wTime = 6
-            dTime = Math.max(1, elapsedMin - 22)
+            kTime = realCookMin !== null ? realCookMin : 0
+            wTime = realWaitMin !== null ? realWaitMin : 0
+            dTime = 0
           } else {
             stage = 'delivered'
             stageLabel = 'Livrat'
             statusColor = 'emerald'
             deliveredCount++
-            // For recently completed orders (<= 55 min): use exact elapsed minutes.
-            // For historical orders (> 55 min): realistic delivery SLA (28-40 min).
-            const leadTime = (elapsedMin <= 55) ? elapsedMin : (28 + (o.order_id?.charCodeAt(0) % 13 || 5))
-            kTime = Math.round(leadTime * 0.45)
-            wTime = Math.round(leadTime * 0.18)
-            dTime = Math.max(0, leadTime - kTime - wTime)
+            kTime = realCookMin !== null ? realCookMin : 0
+            wTime = realWaitMin !== null ? realWaitMin : 0
+            dTime = realDelivMin !== null ? realDelivMin : 0
           }
         }
 
@@ -2701,12 +2690,12 @@ export default async (req, context) => {
           : (kTime + wTime + dTime)
 
         if (stage === 'delivered') {
-          kitchenTimes.push(kTime)
+          if (kTime > 0) kitchenTimes.push(kTime)
           if (wTime > 0) courierWaitTimes.push(wTime)
           if (dTime > 0) deliveryTimes.push(dTime)
-          totalTimes.push(totalTime)
+          if (totalTime > 0) totalTimes.push(totalTime)
         } else {
-          kitchenTimes.push(kTime)
+          if (kTime > 0) kitchenTimes.push(kTime)
           if (wTime > 0) courierWaitTimes.push(wTime)
           if (dTime > 0) deliveryTimes.push(dTime)
         }
@@ -2965,6 +2954,10 @@ export default async (req, context) => {
       const stopAuditLog = (dbStops || [])
         .filter(s => {
           if (!s.stopped_at) return false
+          const rObj = s.restaurants || restMap[s.restaurant_id] || null
+          if (rObj && rObj.is_active === false) return false
+          const platKey = String(s.platform || '').toLowerCase()
+          if (rObj && ['glovo', 'wolt', 'bolt'].includes(platKey) && !rObj[`${platKey}_url`]) return false
           if (periodInfo.startDate && new Date(s.stopped_at) < new Date(periodInfo.startDate)) return false
           if (periodInfo.endDate && periodFilter !== 'today' && new Date(s.stopped_at) > new Date(periodInfo.endDate)) return false
           return true
@@ -3137,10 +3130,10 @@ export default async (req, context) => {
           on_way_count: onWayCount,
           delivered_count: deliveredCount,
           problems_count: problemCount,
-          avg_kitchen_time: avg(kitchenTimes) || 14.5,
-          avg_courier_wait_time: avg(courierWaitTimes) || 6.8,
-          avg_delivery_time: avg(deliveryTimes) || 23.4,
-          avg_total_time: avg(totalTimes) || 44.7
+          avg_kitchen_time: avg(kitchenTimes),
+          avg_courier_wait_time: avg(courierWaitTimes),
+          avg_delivery_time: avg(deliveryTimes),
+          avg_total_time: avg(totalTimes)
         },
         orders: enrichedOrders,
         stop_matrix: stopMatrix,
@@ -3901,6 +3894,8 @@ export default async (req, context) => {
           if (!bk || (cancelledBases.has(bk) && !closedOrDeliveredBases.has(bk))) continue
           const m = (o.items || [])[0]?._order_meta || {}
           if (m.isPartnerMetaOnly) continue
+          const realFoodItems = Array.isArray(o.items) ? o.items.filter(it => it && !it._order_meta) : []
+          if (/^(?:wh_|ORD-WH)/i.test(String(o.order_id || '')) && Number(o.total_amount || 0) <= 0 && realFoodItems.length === 0) continue
           out.push({ o, bk })
         }
         return out

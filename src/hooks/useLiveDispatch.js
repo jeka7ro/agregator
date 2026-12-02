@@ -16,10 +16,10 @@ const DEFAULT_KPIS = {
   on_way_count: 0,
   delivered_count: 0,
   problems_count: 0,
-  avg_kitchen_time: 14.5,
-  avg_courier_wait_time: 6.8,
-  avg_delivery_time: 23.4,
-  avg_total_time: 44.7
+  avg_kitchen_time: 0,
+  avg_courier_wait_time: 0,
+  avg_delivery_time: 0,
+  avg_total_time: 0
 }
 
 function getInitialState(period, scopeKey = 'all') {
