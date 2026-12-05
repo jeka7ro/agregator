@@ -2261,6 +2261,24 @@ export default async (req, context) => {
         return 1
       }
 
+      const parseWallMsLoose = (ts) => {
+        if (!ts || typeof ts !== 'string') return NaN
+        const norm = toBucharestTsStr(ts) || ts
+        const clean = norm.trim().slice(0, 19).replace(' ', 'T')
+        const ms = new Date(`${clean}Z`).getTime()
+        return Number.isNaN(ms) ? NaN : ms
+      }
+      const isPartnerMatchCompatible = (orderTs, partnerTs, orderCity = '', partnerCity = '') => {
+        if (orderCity && partnerCity && orderCity !== partnerCity) return false
+        const oMs = parseWallMsLoose(orderTs)
+        const pMs = parseWallMsLoose(partnerTs)
+        if (!Number.isNaN(oMs) && !Number.isNaN(pMs)) {
+          const diffMin = (pMs - oMs) / 60000
+          if (diffMin < -20 || diffMin > 120) return false
+        }
+        return true
+      }
+
       const mergedMetaByUuid = new Map()
       const mergedMetaByOrderNum = new Map()
       for (const o of (rawOrders || [])) {
@@ -2269,14 +2287,26 @@ export default async (req, context) => {
         const m = (o.items || [])[0]?._order_meta || {}
         const numKey = String(m.orderNumber || '').replace(/^#+/, '').trim().toLowerCase()
         const extKey = String(m.externalOrderId || '').replace(/^#+/, '').trim().toLowerCase()
-        const prev = mergedMetaByUuid.get(baseUuid) || (m.isPartnerMetaOnly && numKey && mergedMetaByOrderNum.get(numKey)) || { timings: {}, courier: null, customer: null, status: null, stage: null }
+        const oRowRest = restMap[o.restaurant_id] || null
+        const oRowCity = getCanonicalCity(oRowRest?.city || o.restaurant_city || m.city || '')
         const curTimings = m.timings || {}
+        const orderRefTs = curTimings.whenCreated || o.placed_at || o.created_at || ''
 
-        // Also check in-memory Valentin courier/status cache so live Syrve orders get instant Glovo/Wolt/Partner updates even if DB is busy
-        const valCached = globalThis.__VALENTIN_COURIER_CACHE?.get(baseUuid.toLowerCase()) ||
-          (numKey && globalThis.__VALENTIN_COURIER_CACHE?.get(numKey)) ||
-          (extKey && globalThis.__VALENTIN_COURIER_CACHE?.get(extKey)) ||
+        const prevByNum = (m.isPartnerMetaOnly && numKey) ? mergedMetaByOrderNum.get(numKey) : null
+        const prev = mergedMetaByUuid.get(baseUuid) || (prevByNum && isPartnerMatchCompatible(prevByNum.refTs, curTimings.whenSended || curTimings.whenDelivered || orderRefTs, prevByNum.cityCanon, oRowCity) ? prevByNum : null) || { timings: {}, courier: null, customer: null, status: null, stage: null }
+        if (!prev.refTs && orderRefTs) prev.refTs = orderRefTs
+        if (!prev.cityCanon && oRowCity) prev.cityCanon = oRowCity
+
+        // Also check in-memory Valentin courier/status cache (exact UUID first; bare numKey ONLY if timestamp matches within -20..+120 min to prevent cross-city collisions like #27796!)
+        const valByUuid = globalThis.__VALENTIN_COURIER_CACHE?.get(baseUuid.toLowerCase()) || null
+        const valByNumCandidate = (!valByUuid && numKey && globalThis.__VALENTIN_COURIER_CACHE?.get(numKey)) ||
+          (!valByUuid && extKey && globalThis.__VALENTIN_COURIER_CACHE?.get(extKey)) ||
           null
+        const valCached = valByUuid || (
+          valByNumCandidate && isPartnerMatchCompatible(orderRefTs, valByNumCandidate.sendTs || valByNumCandidate.delivTs || valByNumCandidate.arrivedTs || valByNumCandidate.updatedAt, oRowCity, getCanonicalCity(valByNumCandidate.city || ''))
+            ? valByNumCandidate
+            : null
+        )
 
         const isCourierSend = Boolean(valCached?.sendTs || (curTimings.whenSended && (m.isPartnerMetaOnly || String(curTimings.whenSended).trim().endsWith('Z'))))
         const isCourierDeliv = Boolean(valCached?.delivTs || curTimings.realDeliveredAt || (curTimings.whenDelivered && (m.isPartnerMetaOnly || String(curTimings.whenDelivered).trim().endsWith('Z'))))
@@ -2380,7 +2410,13 @@ export default async (req, context) => {
         const rawMeta = (o.items || [])[0]?._order_meta || {}
         if (rawMeta.isPartnerMetaOnly) continue
         const rawNumKey = String(rawMeta.orderNumber || '').replace(/^#+/, '').trim().toLowerCase()
-        const sharedMeta = mergedMetaByUuid.get(baseUuid) || (rawNumKey && mergedMetaByOrderNum.get(rawNumKey)) || null
+        const orderRowCityPre = getCanonicalCity(rawRest?.city || o.restaurant_city || rawRest?.name || rawMeta.city || rawMeta.conception || '')
+        const numMetaCandidate = (!mergedMetaByUuid.has(baseUuid) && rawNumKey) ? mergedMetaByOrderNum.get(rawNumKey) : null
+        const sharedMeta = mergedMetaByUuid.get(baseUuid) || (
+          numMetaCandidate && isPartnerMatchCompatible(rawMeta.timings?.whenCreated || o.placed_at || o.created_at, numMetaCandidate.courierSendTs || numMetaCandidate.courierDelivTs || numMetaCandidate.refTs, orderRowCityPre, numMetaCandidate.cityCanon)
+            ? numMetaCandidate
+            : null
+        )
         const meta = sharedMeta ? {
           ...rawMeta,
           status: sharedMeta.status || rawMeta.status,
@@ -2442,9 +2478,9 @@ export default async (req, context) => {
         let stageLabel = 'Livrat'
         let statusColor = 'emerald'
 
-        let kTime = 14
-        let wTime = 6
-        let dTime = 22
+        let kTime = 0
+        let wTime = 0
+        let dTime = 0
 
         const rawStatus = (meta.stage || meta.status || o.stage || o.status || '').toLowerCase()
         const isExplicitlyDelivered = rawStatus.includes('deliv') || rawStatus.includes('served')
@@ -2706,11 +2742,15 @@ export default async (req, context) => {
         totalGrossSalesToday += orderGrossAmount
         todayOrdersCount++
 
-        // Real courier from Valentin's webhook or POS if assigned (NO MOCK)
+        // Real courier from Valentin's webhook or POS if assigned (NO MOCK; time/city-checked on orderNum lookup to prevent cross-city collisions)
         const valentinCache = globalThis.__VALENTIN_COURIER_CACHE
-        const cachedCourierEntry = valentinCache
-          ? (valentinCache.get(baseUuid.toLowerCase()) || valentinCache.get(String(orderNum).trim()))
-          : null
+        const valByUuidRow = valentinCache ? valentinCache.get(baseUuid.toLowerCase()) : null
+        const valByNumRow = (!valByUuidRow && valentinCache && orderNum) ? valentinCache.get(String(orderNum).trim()) : null
+        const cachedCourierEntry = valByUuidRow || (
+          valByNumRow && isPartnerMatchCompatible(rawTimings.whenCreated || o.placed_at || o.created_at, valByNumRow.sendTs || valByNumRow.delivTs || valByNumRow.arrivedTs || valByNumRow.updatedAt, cityCanon, getCanonicalCity(valByNumRow.city || ''))
+            ? valByNumRow
+            : null
+        )
 
         const candidateCourierMeta = meta.courier || cachedCourierEntry?.courier || (meta.courierName || meta.trackingUrl || meta.courierOrderId ? {
           name: meta.courierName || `Curier ${(o.platform || 'Delivery').toUpperCase()}`,

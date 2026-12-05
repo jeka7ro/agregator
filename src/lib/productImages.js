@@ -279,10 +279,10 @@ export function getProductImage(productName = '', brand = '', directUrl = null) 
     return SYRVE_DISH_IMAGES['poke']
   }
 
-  // Brand default fallback
-  if (bLow.includes('smash')) return SYRVE_DISH_IMAGES['cheesburger']
-  if (bLow.includes('poki')) return SYRVE_DISH_IMAGES['poke']
-  if (bLow.includes('crunch')) return SYRVE_DISH_IMAGES['crunch']
+  // Brand default fallback (strictly isolated so P_/PW_ sushi/poke dishes never fall back to Smash Me / Crunch photos!)
+  if (!isSushiBrandOrPrefix && bLow.includes('smash')) return SYRVE_DISH_IMAGES['cheesburger']
+  if (bLow.includes('poki') || rawLower.startsWith('pw_')) return SYRVE_DISH_IMAGES['poke']
+  if (!isSushiBrandOrPrefix && bLow.includes('crunch')) return SYRVE_DISH_IMAGES['crunch']
 
   return SYRVE_DISH_IMAGES['big party']
 }

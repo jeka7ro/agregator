@@ -1,5 +1,24 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-05 10:53 — Fix Critic `.catch()` pe Supabase Builder (`stop_events` + Telegram) & Program Sibiu `11:30–21:05`
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - Reparat bug-ul tăcut critic din [live-platform-checkers.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/live-platform-checkers.js#L1049-L1059): `supabase.from('stop_events').delete().in(...).catch(() => {})` arunca `TypeError: ...catch is not a function` (builder-ul `@supabase/supabase-js` este *thenable*, nu `Promise` nativ), abortând tăcut blocul de deschidere/închidere `stop_events` și alertele Telegram (ex. a ratat stop-ul real Bolt Brăila din `04.12 14:05–14:50`). Înlocuit cu bloc sigur `try / catch` cu chunking câte 40 UUID-uri + ridicat `.limit(600)` → `.limit(900)` pentru `prevChecksRaw`.
+  - Actualizat `working_hours` în Supabase pentru `SIBIU (Poki Woki)` (`6c692a12`) și `SIBIU (Roll Master)` (`dad5dddb`) la `{ start: '11:30', end: '21:05' }` (fereastră efectivă `11:40 – 20:45 RO`), prevenind alarmele false matinale pe Glovo între `11:15–11:30`.
+- **Fișiere:** `lib/live-platform-checkers.js`, `.agents/CHANGELOG.md` (+ `working_hours` Sibiu în Supabase)
+- **Ramură / Commit:** `main` (local — pregătit împreună cu batch-ul `02.12 21:40` pentru 1 singur push & deploy la confirmare)
+- **Build / Teste:** `node --check` OK; unit tests `isRestaurantWorkingNow` + orphan-cleanup thenable PASS; `npm run build` OK; `node scripts/audit-data-integrity.mjs` + `run_prepush_audit.py` verificate.
+
+### 2026-12-02 21:40 — Fix Coliziune Cross-City `#bon` (`#27796` 380m) + Guard Poză `P_Pui crunch`
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - Adăugat `isPartnerMatchCompatible(orderTs, partnerTs, orderCity, partnerCity)` în ambele backend-uri ([api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js), [api-server.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/api-server.js)): orice lookup după `#bon` (nu UUID exact) în `mergedMetaByOrderNum` sau `__VALENTIN_COURIER_CACHE` respinge automat coliziunile între orașe diferite sau comenzi plasate la `> 120 min` distanță (rezolvă definitiv `#27796` Cluj 21:32 ↔ București Cora 15:12 = `380m`).
+  - Eliminat inițializatorii default `kTime = 14 / wTime = 6 / dTime = 22` → `0 / 0 / 0` în ambele backend-uri.
+  - Adăugat gardă `!isSushiBrandOrPrefix` pe fallback-urile de brand din [productImages.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/lib/productImages.js#L282-L286) ca `P_Pui crunch in sos tom yum cu portocale` să nu mai primească poză Smash Me / Crunch `/7601594/`.
+- **Fișiere:** `src/lib/productImages.js`, `netlify/functions/api.js`, `workers/src/api-server.js`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local — pregătit pentru push & deploy la confirmare)
+- **Build / Teste:** unit test `P_Pui crunch` PASS; `node scripts/audit-data-integrity.mjs` GREEN (`5/5 PASS`); `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
 ### 2026-12-02 21:24 — Hardening Zero-Fake / Zero-Mock + Confirmare 2-Verificări STOP + Curățare Automată Orfani
 - **Autor:** Antigravity
 - **Ce s-a făcut:**
