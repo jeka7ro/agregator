@@ -231,7 +231,6 @@ export default function Dispatch() {
   })
   const [activeTab, setActiveTab] = useState('all') // 'all', 'cooking', 'ready', 'on_way', 'delivered', 'problems'
   const [searchQuery, setSearchQuery] = useState('')
-  const [orderNumQuery, setOrderNumQuery] = useState('')
 
   // Paginare comenzi (Standard SmartDevize Table & Pagination UI Rules)
   const [page, setPage] = useState(1)
@@ -315,7 +314,6 @@ export default function Dispatch() {
     setSelectedPeriod('today')
     setCustomRange(null)
     setSearchQuery('')
-    setOrderNumQuery('')
     setPage(1)
     try {
       const next = new URLSearchParams(searchParams)
@@ -368,7 +366,6 @@ export default function Dispatch() {
       setSelectedPeriod('today')
       setCustomRange(null)
       setSearchQuery('')
-      setOrderNumQuery('')
       setActiveTab('all')
       setPage(1)
     }
@@ -677,7 +674,7 @@ export default function Dispatch() {
   const [extraSearchOrders, setExtraSearchOrders] = useState([])
 
   useEffect(() => {
-    const q = (orderNumQuery.trim() || searchQuery.trim()).replace(/^#+/, '').trim()
+    const q = searchQuery.trim().replace(/^#+/, '').trim()
     if (q.length < 2) return
     let cancelled = false
     const timer = setTimeout(() => {
@@ -710,29 +707,15 @@ export default function Dispatch() {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [searchQuery, orderNumQuery, selectedPeriod, selectedCity])
+  }, [searchQuery, selectedPeriod, selectedCity])
 
   // Comenzi filtrate conform canalului, tab-ului activ și căutării
-  // Când se caută în bara de căutare sau în caseta dedicată „Nr. Bon” (ex. #20962), căutarea acoperă Azi + Ieri STRICT în scope-ul permis al utilizatorului
+  // Când se caută în bara de căutare (ex. după nr. bon #14034), căutarea acoperă Azi + Ieri STRICT în scope-ul permis al utilizatorului
   const filteredOrders = useMemo(() => {
     const qRaw = searchQuery.trim()
-    const numRaw = orderNumQuery.trim()
-    const matchesOrderNum = (o, rawTerm) => {
-      const term = rawTerm.toLowerCase()
-      const termNoHash = term.replace(/^#+/, '').trim()
-      const rawNum = String(o.order_number || '').toLowerCase()
-      const cleanNum = rawNum.replace(/^#+/, '')
-      const dispNum = String(formatDisplayOrderNumber(o.order_number, o.order_id, o.channel || o.platform) || '').toLowerCase()
-      const extNum = String(o.external_number || o.partner_order_id || '').toLowerCase()
-      const ordId = String(o.order_id || '').toLowerCase()
-      const awb = String(o.courier?.awb || '').toLowerCase()
-      return rawNum.includes(term) ||
-        (termNoHash && (cleanNum.includes(termNoHash) || dispNum.includes(termNoHash) || extNum.includes(termNoHash) || ordId.includes(termNoHash) || awb.includes(termNoHash))) ||
-        dispNum.includes(term)
-    }
-
-    if (qRaw || numRaw) {
+    if (qRaw) {
       const q = qRaw.toLowerCase()
+      const qNoHash = q.replace(/^#+/, '').trim()
       const combinedMap = new Map()
         ;[...orders, ...extraSearchOrders].forEach(o => {
           if (hasScopeRestrictions) {
@@ -749,9 +732,11 @@ export default function Dispatch() {
           }
         })
       return Array.from(combinedMap.values()).filter(o => {
-        if (numRaw && !matchesOrderNum(o, numRaw)) return false
-        if (!qRaw) return true
-        const matchNum = matchesOrderNum(o, qRaw)
+        const rawNum = String(o.order_number || '').toLowerCase()
+        const cleanNum = rawNum.replace(/^#+/, '')
+        const dispNum = String(formatDisplayOrderNumber(o.order_number, o.order_id, o.channel || o.platform) || '').toLowerCase()
+        const extNum = String(o.external_number || o.partner_order_id || '').toLowerCase()
+        const matchNum = rawNum.includes(q) || (qNoHash && (cleanNum.includes(qNoHash) || dispNum.includes(qNoHash) || extNum.includes(qNoHash))) || dispNum.includes(q)
         const matchRest = (o.restaurant_name || '').toLowerCase().includes(q)
         const matchCust = (o.customer?.name || '').toLowerCase().includes(q) || (o.customer?.phone || '').includes(q)
         const matchCour = (o.courier?.name || '').toLowerCase().includes(q) || (o.courier?.awb || '').toLowerCase().includes(q)
@@ -791,12 +776,12 @@ export default function Dispatch() {
 
       return true
     })
-  }, [baseFilteredOrders, orders, extraSearchOrders, selectedChannel, activeTab, searchQuery, orderNumQuery, hasScopeRestrictions, canAccessCity, canAccessBrand, canAccessRestaurant])
+  }, [baseFilteredOrders, orders, extraSearchOrders, selectedChannel, activeTab, searchQuery, hasScopeRestrictions, canAccessCity, canAccessBrand, canAccessRestaurant])
 
   // Păstrează modalul deschis sincronizat cu datele live
   useEffect(() => {
     if (!selectedOrder) return
-    const pool = (searchQuery.trim() || orderNumQuery.trim()) ? [...filteredOrders, ...baseFilteredOrders] : baseFilteredOrders
+    const pool = searchQuery.trim() ? [...filteredOrders, ...baseFilteredOrders] : baseFilteredOrders
     const updated = pool.find(
       o => (o.order_id && o.order_id === selectedOrder.order_id) ||
         (o.order_number && o.order_number === selectedOrder.order_number && o.restaurant_name === selectedOrder.restaurant_name)
@@ -804,7 +789,7 @@ export default function Dispatch() {
     if (updated && updated !== selectedOrder) {
       setSelectedOrder(updated)
     }
-  }, [baseFilteredOrders, filteredOrders, searchQuery, orderNumQuery])
+  }, [baseFilteredOrders, filteredOrders, searchQuery])
 
   // Jurnal STOP filtrat conform orașului, brandului și restaurantului selectat
   const filteredStopAuditLog = useMemo(() => {
@@ -1744,49 +1729,10 @@ export default function Dispatch() {
         <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left border-collapse text-xs min-w-[740px]">
             <thead>
-              <tr className={`border-b text-[11px] font-bold uppercase tracking-wider select-none align-top ${isDark ? 'border-slate-800 text-slate-400 bg-slate-800/40' : 'border-slate-200 text-slate-500 bg-slate-50'
+              <tr className={`border-b text-[11px] font-bold uppercase tracking-wider select-none ${isDark ? 'border-slate-800 text-slate-400 bg-slate-800/40' : 'border-slate-200 text-slate-500 bg-slate-50'
                 }`}>
                 <th className="py-2 px-2 w-10 text-center">{t('dispatch.th_crt', 'Nr.')}</th>
-                <th className="py-2 px-2 w-36 min-w-[132px] whitespace-nowrap">
-                  <div className="flex flex-col gap-1">
-                    <span>{t('dispatch.th_order_num', 'Nr. Bon & Oră')}</span>
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" size={11} />
-                      <input
-                        type="text"
-                        inputMode="search"
-                        autoComplete="off"
-                        spellCheck={false}
-                        aria-label={language === 'ru' ? 'Поиск по номеру заказа' : language === 'en' ? 'Search by order number' : 'Caută după nr. bon'}
-                        placeholder={language === 'ru' ? '№ заказа...' : language === 'en' ? '# Order no...' : '# Nr. bon...'}
-                        value={orderNumQuery}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => {
-                          setOrderNumQuery(e.target.value)
-                          setPage(1)
-                        }}
-                        className={`w-full pl-6 ${orderNumQuery ? 'pr-6' : 'pr-2'} py-1 text-[16px] sm:text-[11px] leading-tight normal-case tracking-normal font-medium tabular-nums rounded-lg border transition-all outline-none touch-manipulation ${isDark
-                            ? 'bg-slate-900/90 border-slate-700 text-white placeholder-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
-                            : 'bg-white border-slate-300/90 text-slate-900 placeholder-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
-                          }`}
-                      />
-                      {orderNumQuery && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setOrderNumQuery('')
-                            setPage(1)
-                          }}
-                          aria-label={language === 'ru' ? 'Очистить поиск по номеру' : language === 'en' ? 'Clear order number search' : 'Șterge căutarea după nr. bon'}
-                          className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/80 dark:hover:bg-slate-700 transition-colors"
-                        >
-                          <X size={11} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </th>
+                <th className="py-2 px-2 w-28 whitespace-nowrap">{t('dispatch.th_order_num', 'Nr. Bon & Oră')}</th>
                 <th className="py-2 px-2 w-44 min-w-[145px] max-w-[185px]">{t('dispatch.th_brand_location', 'Brand & Punct Lucru')}</th>
                 <th className="py-2 px-2 w-40 min-w-[140px] max-w-[180px] whitespace-nowrap">
                   {language === 'ru' ? 'Канал и Курьер' : language === 'en' ? 'Channel & Courier' : 'Canal & Curier'}
@@ -1822,7 +1768,7 @@ export default function Dispatch() {
                       </td>
 
                       {/* Nr. Bon & Oră (2 rânduri) */}
-                      <td className="py-2 px-2 w-36 min-w-[132px] whitespace-nowrap">
+                      <td className="py-2 px-2 w-28 whitespace-nowrap">
                         {(() => {
                           const orderDT = parseOrderDateTime(ord.placed_at || ord.created_at)
                           return (

@@ -1,5 +1,12 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-07 17:00 — Eliminat caseta duplicată `#bon` din antetul coloanei `Nr. Bon & Oră` (`Dispatch.jsx`)
+- **Autor:** Antigravity
+- **Ce s-a făcut:** Eliminat a doua bară de căutare adăugată sub `Nr. Bon & Oră` din [Dispatch.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/Dispatch.jsx), păstrând o singură bară curată de căutare (`Caută nr. bon, client, curier...`) — cu păstrarea îmbunătățirii de match cu/fără `#` și cod extern.
+- **Fișiere:** `src/pages/Dispatch.jsx`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** `npm run build` OK; `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
 ### 2026-12-07 15:58 — Instalare Skill-uri `mattpocock/skills` (`tdd`, `codebase-design`, `improve-codebase-architecture`) + `GLOSSARY.md` + Teste Regresie Seams
 - **Autor:** Antigravity
 - **Ce s-a făcut:**
