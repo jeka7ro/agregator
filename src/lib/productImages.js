@@ -267,7 +267,7 @@ export function getProductImage(productName = '', brand = '', directUrl = null) 
     return SYRVE_DISH_IMAGES['big party']
   }
   if (clean.includes('burger')) {
-    if (bLow.includes('roll') || bLow.includes('sushi') || bLow.includes('love') || rawLower.startsWith('p_')) {
+    if (isSushiBrandOrPrefix || bLow.includes('roll') || bLow.includes('sushi') || bLow.includes('love') || bLow.includes('poki') || rawLower.startsWith('p_') || rawLower.startsWith('pw_')) {
       return SYRVE_DISH_IMAGES['burger somon']
     }
     return SYRVE_DISH_IMAGES['cheesburger']

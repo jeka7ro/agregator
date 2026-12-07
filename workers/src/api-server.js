@@ -1012,6 +1012,18 @@ app.post(['/api/webhooks/iiko', '/api/webhooks/iiko/*'], async (req, res) => {
                     const isPickedUpEvent = Boolean(sendTs) || upperStatus.includes('PICKED UP') || upperStatus.includes('PICKED_UP') || upperStatus.includes('IN_TRANSIT') || upperStatus.includes('IN TRANSIT') || upperStatus.includes('ON_WAY') || upperStatus.includes('ON WAY') || upperStatus.includes('OUT_FOR_DELIVERY')
                     const isAtCustomerEvent = upperStatus.includes('AT CUSTOMER') || upperStatus.includes('AT_CUSTOMER') || upperStatus.includes('ARRIVED') || upperStatus.includes('AT_DROPOFF')
 
+                    const isWhCourierCompat = (orderPlat = '', cComp = '') => {
+                        const op = String(orderPlat || '').toLowerCase().trim()
+                        const cc = String(cComp || '').toLowerCase().trim()
+                        if (op === 'kiosk' || op === 'casierie' || op === 'in-store' || op === 'pos') return false
+                        if (!cc) return true
+                        if (cc.includes('glovo')) return op.includes('glovo')
+                        if (cc.includes('bolt')) return op.includes('bolt')
+                        if (cc.includes('wolt')) return op.includes('wolt') || op.includes('glovo') || op.includes('own') || op.includes('site') || op.includes('direct') || op.includes('delivery')
+                        return true
+                    }
+                    const whCourierCompHint = upd.curier || upd.courier || ''
+                    const refAwb = String(upd.curier_order_id || upd.courier_order_id || '').trim().toLowerCase()
                     const todayDayPrefix = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Bucharest' })
                     const isSafeRefId = /^[a-z0-9_-]{8,64}$/i.test(refId) && !refId.startsWith('sys_')
                     const whRefPrefix = isSafeRefId ? `wh_${todayDayPrefix}_${refId}` : null
@@ -1022,32 +1034,53 @@ app.post(['/api/webhooks/iiko', '/api/webhooks/iiko/*'], async (req, res) => {
                             .select('id, order_id, restaurant_id, platform, total_amount, placed_at, items')
                             .or(`and(order_id.gte.${refId},order_id.lt.${refId}~),and(order_id.gte.${whRefPrefix},order_id.lt.${whRefPrefix}~)`)
                         if (Array.isArray(directRows) && directRows.length > 0) {
-                            matchingRows = directRows.filter(r => !String(r.order_id || '').startsWith('sys_'))
+                            matchingRows = directRows.filter(r => !String(r.order_id || '').startsWith('sys_') && isWhCourierCompat(r.platform, whCourierCompHint))
                         }
                     }
 
                     if (matchingRows.length === 0) {
                         if (!fallbackRecentSales) {
-                            const sinceIso = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
+                            const sinceIso = new Date(Date.now() - 4 * 3600 * 1000).toISOString()
                             const { data: recentSales } = await supabase
                                 .from('platform_sales')
                                 .select('id, order_id, restaurant_id, platform, total_amount, placed_at, items')
                                 .gte('placed_at', sinceIso)
                                 .order('placed_at', { ascending: false })
-                                .limit(400)
+                                .limit(200)
                             fallbackRecentSales = recentSales || []
                         }
-                        matchingRows = fallbackRecentSales.filter(row => {
+                        const strictHits = fallbackRecentSales.filter(row => {
                             const rowOrdId = String(row.order_id || '').toLowerCase()
                             const baseOrdId = extractBaseOrderUuid(rowOrdId).toLowerCase()
                             const meta = (Array.isArray(row.items) && row.items[0]?._order_meta) || {}
-                            const metaNum = String(meta.orderNumber || '').replace(/^#+/, '').trim().toLowerCase()
                             const metaExt = String(meta.externalOrderId || '').replace(/^#+/, '').trim().toLowerCase()
-
-                            if (refId && (rowOrdId === refId || baseOrdId === refId || metaExt === refId || metaNum === refId)) return true
-                            if (refNum && (metaNum === refNum || metaExt === refNum || baseOrdId === refNum)) return true
+                            const metaAwb = String(meta.courierOrderId || meta.courier?.awb || meta.courier?.orderId || '').trim().toLowerCase()
+                            if (refId && (rowOrdId === refId || baseOrdId === refId || metaExt === refId)) return true
+                            if (refAwb && metaAwb && metaAwb === refAwb) return true
                             return false
                         })
+                        if (strictHits.length > 0) {
+                            matchingRows = strictHits
+                        } else if (!isSafeRefId && refNum) {
+                            const nowMs = Date.now()
+                            const numHits = fallbackRecentSales.filter(row => {
+                                if (!isWhCourierCompat(row.platform, whCourierCompHint)) return false
+                                const meta = (Array.isArray(row.items) && row.items[0]?._order_meta) || {}
+                                if (meta.isPartnerMetaOnly) return false
+                                const metaNum = String(meta.orderNumber || '').replace(/^#+/, '').trim().toLowerCase()
+                                if (metaNum !== refNum) return false
+                                const placedMs = new Date(row.placed_at).getTime()
+                                if (!Number.isNaN(placedMs)) {
+                                    const ageMin = (nowMs - placedMs) / 60000
+                                    if (ageMin < -15 || ageMin > 90) return false
+                                }
+                                return true
+                            })
+                            const distinctRests = new Set(numHits.map(r => r.restaurant_id).filter(Boolean))
+                            if (distinctRests.size === 1) {
+                                matchingRows = numHits
+                            }
+                        }
                     }
 
                     const nowIso = new Date().toISOString()
@@ -1145,6 +1178,7 @@ app.post(['/api/webhooks/iiko', '/api/webhooks/iiko/*'], async (req, res) => {
                                     quantity: 1,
                                     _order_meta: {
                                         isPartnerMetaOnly: true,
+                                        cityUnverified: matchingRows.length === 0,
                                         orderNumber: refNum || null,
                                         externalOrderId: refId || null,
                                         status: isDeliveredEvent ? 'Delivered' : (rawStatus || null),
@@ -3930,13 +3964,24 @@ app.get('/api/dispatch/live', async (req, res) => {
             const ms = new Date(`${clean}Z`).getTime()
             return Number.isNaN(ms) ? NaN : ms
         }
-        const isPartnerMatchCompatible = (orderTs, partnerTs, orderCity = '', partnerCity = '') => {
-            if (orderCity && partnerCity && orderCity !== partnerCity) return false
+        const isCourierPlatformCompatible = (orderPlat = '', courierText = '') => {
+            const op = String(orderPlat || '').toLowerCase().trim()
+            const cc = String(courierText || '').toLowerCase().trim()
+            if (op === 'kiosk' || op === 'casierie' || op === 'in-store' || op === 'pos' || op === 'restaurant') return false
+            if (!cc) return true
+            if (cc.includes('glovo')) return op.includes('glovo')
+            if (cc.includes('bolt')) return op.includes('bolt')
+            if (cc.includes('wolt')) return op.includes('wolt') || op.includes('glovo') || op.includes('own') || op.includes('site') || op.includes('direct') || op.includes('delivery')
+            return true
+        }
+        const isPartnerMatchCompatible = (orderTs, partnerTs, orderCity = '', partnerCity = '', orderPlat = '', partnerCourier = '') => {
+            if (orderPlat && partnerCourier && !isCourierPlatformCompatible(orderPlat, partnerCourier)) return false
+            if (!orderCity || !partnerCity || orderCity !== partnerCity) return false
             const oMs = parseWallMsLoose(orderTs)
             const pMs = parseWallMsLoose(partnerTs)
             if (!Number.isNaN(oMs) && !Number.isNaN(pMs)) {
                 const diffMin = (pMs - oMs) / 60000
-                if (diffMin < -20 || diffMin > 120) return false
+                if (diffMin < -15 || diffMin > 90) return false
             }
             return true
         }
@@ -3950,11 +3995,13 @@ app.get('/api/dispatch/live', async (req, res) => {
             const numKey = String(m.orderNumber || '').replace(/^#+/, '').trim().toLowerCase()
             const extKey = String(m.externalOrderId || '').replace(/^#+/, '').trim().toLowerCase()
             const oRowRest = restMap[o.restaurant_id] || null
-            const oRowCity = getCanonicalCity(oRowRest?.city || o.restaurant_city || m.city || '')
+            const oRowCity = m.cityUnverified ? '' : getCanonicalCity(oRowRest?.city || o.restaurant_city || m.city || '')
             const curTimings = m.timings || {}
             const orderRefTs = curTimings.whenCreated || o.placed_at || o.created_at || ''
-            const prevByNum = (m.isPartnerMetaOnly && numKey) ? mergedMetaByOrderNum.get(numKey) : null
-            const prev = mergedMetaByUuid.get(baseUuid) || (prevByNum && isPartnerMatchCompatible(prevByNum.refTs, curTimings.whenSended || curTimings.whenDelivered || orderRefTs, prevByNum.cityCanon, oRowCity) ? prevByNum : null) || { timings: {}, courier: null, customer: null, status: null, stage: null }
+            const cityScopedNumKey = (oRowCity && numKey) ? `${oRowCity}|${numKey}` : ''
+            const curCourierHint = m.courier?.company || m.courier?.name || m.courierCompany || m.courierName || ''
+            const prevByNum = (m.isPartnerMetaOnly && cityScopedNumKey) ? mergedMetaByOrderNum.get(cityScopedNumKey) : null
+            const prev = mergedMetaByUuid.get(baseUuid) || (prevByNum && isPartnerMatchCompatible(prevByNum.refTs, curTimings.whenSended || curTimings.whenDelivered || orderRefTs, prevByNum.cityCanon, oRowCity, o.platform, curCourierHint) ? prevByNum : null) || { timings: {}, courier: null, customer: null, status: null, stage: null }
             if (!prev.refTs && orderRefTs) prev.refTs = orderRefTs
             if (!prev.cityCanon && oRowCity) prev.cityCanon = oRowCity
 
@@ -4024,9 +4071,9 @@ app.get('/api/dispatch/live', async (req, res) => {
                 prev.stage = m.stage || m.status
             }
             mergedMetaByUuid.set(baseUuid, prev)
-            if (m.isPartnerMetaOnly) {
-                if (numKey) mergedMetaByOrderNum.set(numKey, prev)
-                if (extKey) mergedMetaByOrderNum.set(extKey, prev)
+            if (m.isPartnerMetaOnly && !m.cityUnverified && oRowCity) {
+                if (numKey) mergedMetaByOrderNum.set(`${oRowCity}|${numKey}`, prev)
+                if (extKey) mergedMetaByOrderNum.set(`${oRowCity}|${extKey}`, prev)
             }
         }
 
@@ -4059,9 +4106,10 @@ app.get('/api/dispatch/live', async (req, res) => {
             if (rawMeta.isPartnerMetaOnly) continue
             const rawNumKey = String(rawMeta.orderNumber || '').replace(/^#+/, '').trim().toLowerCase()
             const orderRowCityPre = getCanonicalCity(rawRest?.city || o.restaurant_city || rawRest?.name || rawMeta.city || rawMeta.conception || '')
-            const numMetaCandidate = (!mergedMetaByUuid.has(baseUuid) && rawNumKey) ? mergedMetaByOrderNum.get(rawNumKey) : null
+            const numMetaCandidate = (!mergedMetaByUuid.has(baseUuid) && orderRowCityPre && rawNumKey) ? mergedMetaByOrderNum.get(`${orderRowCityPre}|${rawNumKey}`) : null
+            const numCandidateCourier = numMetaCandidate?.courier?.company || numMetaCandidate?.courier?.name || ''
             const sharedMeta = mergedMetaByUuid.get(baseUuid) || (
-                numMetaCandidate && isPartnerMatchCompatible(rawMeta.timings?.whenCreated || o.placed_at || o.created_at, numMetaCandidate.courierSendTs || numMetaCandidate.courierDelivTs || numMetaCandidate.refTs, orderRowCityPre, numMetaCandidate.cityCanon)
+                numMetaCandidate && isPartnerMatchCompatible(rawMeta.timings?.whenCreated || o.placed_at || o.created_at, numMetaCandidate.courierSendTs || numMetaCandidate.courierDelivTs || numMetaCandidate.refTs, orderRowCityPre, numMetaCandidate.cityCanon, o.platform, numCandidateCourier)
                     ? numMetaCandidate
                     : null
             )
@@ -4136,7 +4184,19 @@ app.get('/api/dispatch/live', async (req, res) => {
             const rawStatus = (meta.stage || meta.status || o.stage || o.status || '').toLowerCase()
             const isExplicitlyDelivered = rawStatus.includes('deliv') || rawStatus.includes('served')
 
-            const rawTimings = meta.timings || {}
+            const hasForeignCrossPlatCourier = Boolean(meta.courier && !isCourierPlatformCompatible(o.platform, meta.courier.company || meta.courier.name))
+            const rawTimingsSrc = meta.timings || {}
+            const rawTimings = hasForeignCrossPlatCourier
+                ? {
+                    ...rawTimingsSrc,
+                    whenSended: null,
+                    whenArrivedAtCustomer: null,
+                    realDeliveredAt: null,
+                    isCourierActiveOnWay: false,
+                    isCourierWaitingAtRest: false,
+                    isCourierInfoOnly: false
+                }
+                : rawTimingsSrc
             const parseIikoTs = (str) => {
                 if (!str || typeof str !== 'string') return null
                 const trimmed = str.trim()
@@ -4189,19 +4249,20 @@ app.get('/api/dispatch/live', async (req, res) => {
             )
             const tDelivered = (rawTimings.isCourierActiveOnWay || rawTimings.isCourierWaitingAtRest || isUnconfirmedLiveCourier) ? null : tDeliveredRaw
 
+            const effectiveTSended = (tSended && tDelivered && tSended.getTime() > tDelivered.getTime() + 120000) ? null : tSended
             const tCompleteBefore = parseIikoTs(rawTimings.completeBefore)
             const isScheduledFuture = Boolean(isPreOrder || (tCreated && tCompleteBefore && (tCompleteBefore.getTime() - tCreated.getTime()) > 105 * 60000))
             const realCookMin = (cookStartTs && tCooked) ? Math.max(1, Math.round((tCooked - cookStartTs) / 60000)) : null
-            const rawWaitMin = (tCooked && tSended) ? Math.max(0, Math.round((tSended - tCooked) / 60000)) : null
-            const realWaitMin = (rawWaitMin !== null && isScheduledFuture && rawWaitMin > 90 && (!tCompleteBefore || tSended.getTime() <= tCompleteBefore.getTime() + 15 * 60000))
+            const rawWaitMin = (!isInRestaurant && tCooked && effectiveTSended && effectiveTSended.getTime() >= tCooked.getTime()) ? Math.max(0, Math.round((effectiveTSended - tCooked) / 60000)) : null
+            const realWaitMin = (rawWaitMin !== null && isScheduledFuture && rawWaitMin > 90 && (!tCompleteBefore || effectiveTSended.getTime() <= tCompleteBefore.getTime() + 15 * 60000))
                 ? 0
                 : rawWaitMin
-            const realDelivMin = (tSended && tDelivered) ? Math.max(0, Math.round((tDelivered - tSended) / 60000)) : null
+            const realDelivMin = (!isInRestaurant && effectiveTSended && tDelivered && tDelivered.getTime() >= effectiveTSended.getTime()) ? Math.max(0, Math.round((tDelivered - effectiveTSended) / 60000)) : null
             const realTotalMin = (cookStartTs && tDelivered) ? Math.max(1, Math.round((tDelivered - cookStartTs) / 60000)) : null
             const isClosedAtHandoff = Boolean(
                 !isInRestaurant &&
                 !rawTimings.realDeliveredAt &&
-                (rawTimings.isCourierInfoOnly || rawTimings.isCourierCancelled || (tSended && tDelivered && Math.abs(tDelivered - tSended) <= 90000))
+                (rawTimings.isCourierInfoOnly || rawTimings.isCourierCancelled || (effectiveTSended && tDelivered && Math.abs(tDelivered - effectiveTSended) <= 90000))
             )
 
             if (hasRealIikoTimings && !isKioskPlat) {
@@ -4213,7 +4274,10 @@ app.get('/api/dispatch/live', async (req, res) => {
                     kTime = realCookMin !== null ? realCookMin : (realTotalMin !== null ? realTotalMin : 0)
                     wTime = isInRestaurant ? 0 : (realWaitMin !== null ? realWaitMin : 0)
                     dTime = (isInRestaurant || isClosedAtHandoff) ? 0 : (realDelivMin !== null ? realDelivMin : 0)
-                } else if (rawTimings.isCourierWaitingAtRest && elapsedMin <= 120) {
+                    if (realTotalMin !== null && kTime + wTime + dTime > realTotalMin + 2) {
+                        wTime = Math.max(0, realTotalMin - kTime - dTime)
+                    }
+                } else if (!isInRestaurant && rawTimings.isCourierWaitingAtRest && elapsedMin <= 120) {
                     stage = 'ready'
                     stageLabel = 'Gata / Așteaptă Curier'
                     statusColor = 'purple'
@@ -4221,7 +4285,7 @@ app.get('/api/dispatch/live', async (req, res) => {
                     kTime = realCookMin !== null ? realCookMin : 0
                     wTime = tCooked ? Math.max(1, Math.round((Date.now() - tCooked.getTime()) / 60000)) : 0
                     dTime = 0
-                } else if (tSended || rawStatus === 'onway' || rawTimings.isCourierActiveOnWay || isUnconfirmedLiveCourier) {
+                } else if (!isInRestaurant && (effectiveTSended || rawStatus === 'onway' || rawTimings.isCourierActiveOnWay || isUnconfirmedLiveCourier)) {
                     if (elapsedMin <= 120) {
                         stage = 'on_way'
                         stageLabel = 'La Curier (Pe drum)'
@@ -4232,7 +4296,7 @@ app.get('/api/dispatch/live', async (req, res) => {
                         dTime = handoffRefTs ? Math.max(1, Math.round((Date.now() - handoffRefTs.getTime()) / 60000)) : 0
                     } else {
                         stage = 'delivered'
-                        stageLabel = isInRestaurant ? 'Servit în Restaurant' : 'Livrat'
+                        stageLabel = 'Livrat'
                         statusColor = 'emerald'
                         deliveredCount++
                         kTime = realCookMin !== null ? realCookMin : 0
@@ -4240,7 +4304,25 @@ app.get('/api/dispatch/live', async (req, res) => {
                         dTime = realDelivMin !== null ? realDelivMin : 0
                     }
                 } else if (tCooked || rawStatus === 'cookingcompleted' || rawStatus === 'waiting') {
-                    if (elapsedMin <= 120) {
+                    if (isInRestaurant) {
+                        const minsSinceCooked = tCooked ? Math.max(0, Math.round((Date.now() - tCooked.getTime()) / 60000)) : elapsedMin
+                        if (minsSinceCooked < 15) {
+                            stage = 'ready'
+                            stageLabel = 'Gata la Casă / Ridicare'
+                            statusColor = 'purple'
+                            kTime = realCookMin !== null ? realCookMin : 0
+                            wTime = 0
+                            dTime = 0
+                        } else {
+                            stage = 'delivered'
+                            stageLabel = 'Servit în Restaurant'
+                            statusColor = 'emerald'
+                            deliveredCount++
+                            kTime = realCookMin !== null ? realCookMin : 0
+                            wTime = 0
+                            dTime = 0
+                        }
+                    } else if (elapsedMin <= 120) {
                         stage = 'ready'
                         stageLabel = 'Gata / Așteaptă Curier'
                         statusColor = 'purple'
@@ -4250,7 +4332,7 @@ app.get('/api/dispatch/live', async (req, res) => {
                         dTime = 0
                     } else {
                         stage = 'delivered'
-                        stageLabel = isInRestaurant ? 'Servit în Restaurant' : 'Livrat'
+                        stageLabel = 'Livrat'
                         statusColor = 'emerald'
                         deliveredCount++
                         kTime = realCookMin !== null ? realCookMin : 0
@@ -4378,13 +4460,13 @@ app.get('/api/dispatch/live', async (req, res) => {
 
             if (stage === 'delivered') {
                 if (kTime > 0) kitchenTimes.push(kTime)
-                if (wTime > 0) courierWaitTimes.push(wTime)
-                if (dTime > 0) deliveryTimes.push(dTime)
+                if (!isInRestaurant && wTime > 0) courierWaitTimes.push(wTime)
+                if (!isInRestaurant && dTime > 0) deliveryTimes.push(dTime)
                 if (totalTime > 0) totalTimes.push(totalTime)
             } else {
                 if (kTime > 0) kitchenTimes.push(kTime)
-                if (wTime > 0) courierWaitTimes.push(wTime)
-                if (dTime > 0) deliveryTimes.push(dTime)
+                if (!isInRestaurant && wTime > 0) courierWaitTimes.push(wTime)
+                if (!isInRestaurant && dTime > 0) deliveryTimes.push(dTime)
             }
 
             const orderNetAmount = Number(o.total_amount) || 0
@@ -4393,14 +4475,17 @@ app.get('/api/dispatch/live', async (req, res) => {
             totalGrossSalesToday += orderGrossAmount
             todayOrdersCount++
 
-            // Real courier from Valentin's webhook or POS if assigned (NO MOCK)
-            const candidateCourierMeta = meta.courier || (meta.courierName || meta.trackingUrl || meta.courierOrderId ? {
-                name: meta.courierName || `Curier ${(o.platform || 'Delivery').toUpperCase()}`,
-                phone: meta.courierPhone || '',
-                company: meta.courierCompany || (o.platform === 'glovo' ? 'Glovo' : o.platform === 'wolt' ? 'Wolt' : o.platform === 'bolt' ? 'Bolt Food' : 'Livrator Propriu'),
-                awb: meta.courierOrderId || meta.awb || ''
-            } : null)
-            const rawCourierMeta = !isCashierOrAutoAggregatorCourier(candidateCourierMeta, meta.operator, o.platform) ? candidateCourierMeta : null
+            // Real courier from Valentin's webhook or POS if assigned (NO MOCK; platform compatibility enforced)
+            const candidateCourierMeta = hasForeignCrossPlatCourier
+                ? null
+                : (meta.courier || (meta.courierName || meta.trackingUrl || meta.courierOrderId ? {
+                    name: meta.courierName || `Curier ${(o.platform || 'Delivery').toUpperCase()}`,
+                    phone: meta.courierPhone || '',
+                    company: meta.courierCompany || (o.platform === 'glovo' ? 'Glovo' : o.platform === 'wolt' ? 'Wolt' : o.platform === 'bolt' ? 'Bolt Food' : 'Livrator Propriu'),
+                    awb: meta.courierOrderId || meta.awb || ''
+                } : null))
+            const courierPlatformOk = !candidateCourierMeta || isCourierPlatformCompatible(o.platform, candidateCourierMeta.company || candidateCourierMeta.name)
+            const rawCourierMeta = (courierPlatformOk && !isCashierOrAutoAggregatorCourier(candidateCourierMeta, meta.operator, o.platform)) ? candidateCourierMeta : null
             const finalCourier = rawCourierMeta ? {
                 ...rawCourierMeta,
                 awb: rawCourierMeta.awb || rawCourierMeta.orderId || meta.courierOrderId || '',
@@ -4565,6 +4650,55 @@ app.get('/api/dispatch/live', async (req, res) => {
             })
 
             if (enrichedOrders.length >= limit) break
+        }
+
+        // Self-healing Duplicate-AWB Guard: a single courier AWB physically belongs to AT MOST ONE order.
+        const ordersByAwb = new Map()
+        for (const eo of enrichedOrders) {
+            const awbKey = String(eo.courier?.awb || eo.courier?.orderId || '').trim().toLowerCase()
+            if (awbKey.length >= 6) {
+                if (!ordersByAwb.has(awbKey)) ordersByAwb.set(awbKey, [])
+                ordersByAwb.get(awbKey).push(eo)
+            }
+        }
+        let awbHealed = false
+        for (const group of ordersByAwb.values()) {
+            if (group.length < 2) continue
+            const scoreOwner = (eo) => {
+                let sc = 0
+                if (isCourierPlatformCompatible(eo.platform, eo.courier?.company || eo.courier?.name)) sc += 100
+                if (eo.timings?.has_courier_delivery_time) sc += 30
+                sc -= Math.min(180, Math.abs(Number(eo.courier_wait_minutes || 0)))
+                return sc
+            }
+            group.sort((a, b) => scoreOwner(b) - scoreOwner(a))
+            for (let i = 1; i < group.length; i++) {
+                const victim = group[i]
+                victim.courier = null
+                victim.courier_wait_minutes = 0
+                victim.delivery_minutes = 0
+                victim.total_minutes = victim.kitchen_minutes || 0
+                if (victim.timings) {
+                    victim.timings.when_sended = null
+                    victim.timings.sended_time = null
+                    victim.timings.real_delivered_at = null
+                    victim.timings.has_courier_delivery_time = false
+                }
+                awbHealed = true
+            }
+        }
+        if (awbHealed) {
+            kitchenTimes.length = 0
+            courierWaitTimes.length = 0
+            deliveryTimes.length = 0
+            totalTimes.length = 0
+            for (const eo of enrichedOrders) {
+                const inRest = eo.channel_type === 'kiosk' || eo.channel_type === 'casierie'
+                if (eo.kitchen_minutes > 0) kitchenTimes.push(eo.kitchen_minutes)
+                if (!inRest && eo.courier_wait_minutes > 0) courierWaitTimes.push(eo.courier_wait_minutes)
+                if (!inRest && eo.delivery_minutes > 0) deliveryTimes.push(eo.delivery_minutes)
+                if (eo.stage === 'delivered' && eo.total_minutes > 0) totalTimes.push(eo.total_minutes)
+            }
         }
 
         // Salvăm automat clienții reali din comenzi în baza de date persistentă de clienți

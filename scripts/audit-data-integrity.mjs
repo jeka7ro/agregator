@@ -136,5 +136,63 @@ try {
   }
 } catch (_) { }
 
+// 6. Cross-City / Cross-Platform Courier Collisions (today)
+const courierCollisions = []
+const awbSeenMap = new Map()
+for (const o of ordersToday) {
+  const plat = String(o.platform || '').toLowerCase()
+  const cText = `${o.courier?.company || ''} ${o.courier?.name || ''}`.toLowerCase().trim()
+  if (cText) {
+    if (plat === 'kiosk' || plat === 'casierie') {
+      courierCollisions.push(`Courier on ${plat} #${o.order_number}`)
+    } else if (cText.includes('glovo') && !plat.includes('glovo')) {
+      courierCollisions.push(`Curier Glovo on ${plat} #${o.order_number} (${o.restaurant_name})`)
+    } else if (cText.includes('bolt') && !plat.includes('bolt')) {
+      courierCollisions.push(`Curier Bolt on ${plat} #${o.order_number} (${o.restaurant_name})`)
+    } else if (cText.includes('wolt') && plat.includes('bolt')) {
+      courierCollisions.push(`Curier Wolt on bolt #${o.order_number} (${o.restaurant_name})`)
+    }
+  }
+  const awb = String(o.courier?.awb || o.courier?.orderId || '').trim().toLowerCase()
+  if (awb.length >= 6) {
+    if (awbSeenMap.has(awb)) {
+      const prev = awbSeenMap.get(awb)
+      courierCollisions.push(`Dup AWB ${awb}: #${prev.num} ${prev.city} <-> #${o.order_number} ${o.restaurant_city}`)
+    } else {
+      awbSeenMap.set(awb, { num: o.order_number, city: o.restaurant_city })
+    }
+  }
+}
+report('6. Courier Platform & Unique AWB Integrity (today)', courierCollisions.length === 0,
+  `checked ${ordersToday.length} orders -> collisions=${courierCollisions.length}${courierCollisions.length ? ' [' + courierCollisions.slice(0, 4).join('; ') + ']' : ''}`)
+
+// 7. Zero POS / Kiosk Pollution in Courier Wait / Delivery Timings (today)
+const posWaitBugs = []
+for (const o of ordersToday) {
+  const ch = String(o.channel_type || o.platform || '').toLowerCase()
+  if (ch === 'kiosk' || ch === 'casierie') {
+    if (Number(o.courier_wait_minutes || 0) > 0 || Number(o.delivery_minutes || 0) > 0) {
+      posWaitBugs.push(`#${o.order_number} ${ch} wait=${o.courier_wait_minutes}m deliv=${o.delivery_minutes}m`)
+    }
+  }
+}
+report('7. Zero POS/Kiosk in Courier Wait KPI (today)', posWaitBugs.length === 0,
+  `anomalies=${posWaitBugs.length}${posWaitBugs.length ? ' [' + posWaitBugs.slice(0, 4).join('; ') + ']' : ''}`)
+
+// 8. Delivered Timing Order & Math Consistency (k + w + d <= total + 3m, sended not > delivered + 2m)
+const mathBugs = []
+for (const o of ordersToday) {
+  if (o.stage !== 'delivered') continue
+  const k = Number(o.kitchen_minutes || 0)
+  const w = Number(o.courier_wait_minutes || 0)
+  const d = Number(o.delivery_minutes || 0)
+  const tot = Number(o.total_minutes || 0)
+  if (tot > 0 && (k + w + d) > tot + 3) {
+    mathBugs.push(`#${o.order_number} k(${k})+w(${w})+d(${d}) > tot(${tot})`)
+  }
+}
+report('8. Delivered Timing Math Consistency (today)', mathBugs.length === 0,
+  `checked ${ordersToday.filter(o => o.stage === 'delivered').length} delivered -> anomalies=${mathBugs.length}${mathBugs.length ? ' [' + mathBugs.slice(0, 4).join('; ') + ']' : ''}`)
+
 console.log(`\nDATA AUDIT RESULT: ${failures === 0 ? 'GREEN (0 failures)' : `RED (${failures} failure(s))`}`)
 process.exit(failures === 0 ? 0 : 1)

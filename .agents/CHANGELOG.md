@@ -1,5 +1,42 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-07 15:58 — Instalare Skill-uri `mattpocock/skills` (`tdd`, `codebase-design`, `improve-codebase-architecture`) + `GLOSSARY.md` + Teste Regresie Seams
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - Instalat cele 3 skill-uri selective din `mattpocock/skills` în `.agents/skills/`: **`tdd`**, **`codebase-design`** și **`improve-codebase-architecture`** (adaptat strict la regula de workspace — fără scrieri în `/tmp`, rapoartele merg în `docs/`).
+  - Creat [GLOSSARY.md](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/GLOSSARY.md) cu vocabularul de domeniu verificat al GetApp.FooD pentru sincronizare clară Antigravity ↔ Paperclip (`49` locații / `26` bucătării Syrve, `#bon` vs UUID, `Wolt Drive` pe Glovo, `casierie POS`, `wh_` carrier row, fereastră sigură `11:10–20:45 RO` & Sibiu `11:30–21:05`, GDPR).
+  - Creat suita permanentă de teste de regresie pe seam-uri reale [seams-regression.test.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/tests/seams-regression.test.mjs) (`node:test`, `0` dependențe extra: izolare poze brand, mascare GDPR RO/RU/EN, fereastră sigură monitorizare & Sibiu) — `3/3 PASS` (`43ms`).
+  - Rulat scanarea `improve-codebase-architecture` pe ultimele 25 de commit-uri (identificate cele 3 oportunități majore de deepening pentru `api.js` `6.389` LOC + `api-server.js` `7.735` LOC + `Dispatch.jsx` `2.939` LOC).
+- **Fișiere:** `.agents/skills/tdd/*`, `.agents/skills/codebase-design/*`, `.agents/skills/improve-codebase-architecture/*`, `GLOSSARY.md`, `tests/seams-regression.test.mjs`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** `node --test tests/seams-regression.test.mjs` (`3/3 PASS`, `43ms`); `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
+### 2026-12-07 15:31 — Fix 3 Bug-uri Reale Live (Coliziuni Curier/AWB Cross-City, POS în „Așteptare Curier”, `whenSended` întârziat) + Audit Zilnic 8 Vectori
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Eliminat complet coliziunile de curier/AWB între orașe și platforme (`17 → 0` azi) în [api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js) și [api-server.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/api-server.js):**
+    - Adăugat `isCourierPlatformCompatible` (`Curier Glovo` exclusiv pe Glovo, `Curier Bolt` exclusiv pe Bolt, `Wolt Drive` niciodată pe Bolt, `0` curieri pe POS/Kiosk).
+    - Cheia `mergedMetaByOrderNum` este acum scoped pe oraș (`${oRowCity}|${numKey}`) + `isPartnerMatchCompatible` cere ambele orașe cunoscute & identice + platformă compatibilă + fereastră `-15..+90 min`.
+    - Întărit webhook-ul de curier: dacă există UUID (`isSafeRefId`), NU mai face fallback pe `#bon` prin alte orașe; fără UUID, acceptă match doar pe restaurant unic neambiguu + platformă compatibilă; marcat `cityUnverified: true` pe rândurile `wh_` fără match.
+    - Adăugat **Self-Healing Duplicate-AWB Guard** la citire (un AWB fizic aparține unui singur bon — curăță instant inclusiv rândurile vechi deja contaminate azi și recalculează curat KPI-urile).
+  - **Eliminat poluarea `Așteptare Curier` cu comenzi de Casierie (POS) / Kiosk:** comenzile `isInRestaurant` nu mai intră în `waitingCourierCount` și au mereu `courier_wait_minutes = 0` (`Gata la Casă / Ridicare` < 15m, apoi `Servit în Restaurant`).
+  - **Gardă timestamp `whenSended > whenDelivered + 2m`:** ignoră webhook-urile `sended` venite după livrare/închidere (`#15401`) și menține coerența matematică `k + w + d <= total` pe comenzile livrate.
+  - **Extins [audit-data-integrity.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/scripts/audit-data-integrity.mjs) de la 5 → 8 Vectori** (Vector 6: coliziuni platformă/AWB unic; Vector 7: zero POS/Kiosk în `Așteptare Curier`; Vector 8: coerență matematică timpi livrați).
+- **Fișiere:** `netlify/functions/api.js`, `workers/src/api-server.js`, `scripts/audit-data-integrity.mjs`, `src/pages/Dispatch.jsx`, `src/lib/productImages.js`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local — pregătit pentru 1 singur push & deploy la confirmare)
+- **Build / Teste:** `node --check` OK; BEFORE old prod `RED` (`17` coliziuni + `1` POS wait) → AFTER fixed backend verificat live `8/8 GREEN`; `run_prepush_audit.py` verificat.
+
+### 2026-12-07 10:59 — Casetă dedicată de căutare după Nr. Comandă/Bon sub `Nr. Bon & Oră` (Telegram `#116`) + Fix Poză `PW_Burger Ton.`
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - Adăugat câmp dedicat inline de căutare după numărul comenzii/bonului (`orderNumQuery`) direct sub header-ul coloanei **`Nr. Bon & Oră`** din [Dispatch.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/Dispatch.jsx) (exact unde s-a cerut în captura Telegram `#116` — `"тут нужно окно поиска по номеру заказа"`):
+    - Caută instant cu sau fără `#` (`#20962` sau `20962`), inclusiv după cod extern agregator / AWB / ID comandă, declanșează lookup pe server (`Azi + Ieri`) cu filtrare strictă RBAC (fără scurgeri între orașe/branduri), buton `×` de curățare rapidă, resetare paginare la pagina 1 și curățare automată la `Reset filtre`.
+    - Conform Apple HIG (`search-fields.md`, `lists-and-tables.md`, `accessibility.md`) & Web Interface Guidelines: RO/EN/RU (`# Nr. bon...` / `# Order no...` / `№ заказа...`), `tabular-nums`, `normal-case`, `align-top` pe rândul de antet, contrast WCAG AA în Light & Dark, `16px` pe mobil (`anti-zoom iOS Safari`) și `touch-action: manipulation`.
+  - Extins garda de brand din [productImages.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/lib/productImages.js#L269-L274) cu `isSushiBrandOrPrefix` / `poki` / `pw_` ca `PW_Burger Ton.` (Poki Woki) să primească poza de burger sushi, nu cheeseburger Smash Me (`/7601594/`).
+- **Fișiere:** `src/pages/Dispatch.jsx`, `src/lib/productImages.js`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local — pregătit pentru push & deploy la confirmare)
+- **Build / Teste:** `npm run build` (`485ms`, 0 erori); unit test `PW_Burger Ton.` PASS; E2E headless Chrome (desktop 1440px + mobil 390px + RO/RU + filtrare `#bon` & clear); `run_prepush_audit.py` verificat.
+
 ### 2026-12-05 10:53 — Fix Critic `.catch()` pe Supabase Builder (`stop_events` + Telegram) & Program Sibiu `11:30–21:05`
 - **Autor:** Antigravity
 - **Ce s-a făcut:**
