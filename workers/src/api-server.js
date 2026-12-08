@@ -4,6 +4,7 @@ import express from 'express'
 import cors from 'cors'
 import fs from 'fs'
 import path from 'path'
+import crypto from 'crypto'
 import zlib from 'zlib'
 import { fileURLToPath } from 'url'
 import { discoverUrls } from './utils/url-discovery.js'
@@ -3748,7 +3749,7 @@ app.get('/api/dispatch/live', async (req, res) => {
         // 2. Fetch orders from Syrve Cloud (direct live) + indexed webhook orders + platform_sales with base period cache
         let rawOrders = []
         const basePeriodCacheKey = searchFilter
-            ? `raw_search_multi`
+            ? `raw_search_${searchFilter}`
             : `raw_period_${periodInfo.key}_${periodInfo.fromYmd || ''}_${periodInfo.toYmd || ''}`
         const roNowDay = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Bucharest' })
         const periodCacheTtl = (periodInfo.key === 'custom' && periodInfo.toYmd && periodInfo.toYmd < roNowDay) ? 300000 : 15000
@@ -3757,15 +3758,60 @@ app.get('/api/dispatch/live', async (req, res) => {
         if (cachedRawPeriod && (Date.now() - cachedRawPeriod.timestamp < periodCacheTtl)) {
             rawOrders = cachedRawPeriod.data
         } else if (searchFilter) {
-            const todayInfo = getPeriodFilter('today')
-            const yesterdayInfo = getPeriodFilter('yesterday')
-            const tDay = todayInfo.startDate ? todayInfo.startDate.slice(0, 10) : null
-            const yDay = yesterdayInfo.startDate ? yesterdayInfo.startDate.slice(0, 10) : null
-            const [tOrders, yOrders] = await Promise.all([
-                tDay ? fetchLiveAndWebhookOrdersForDay(tDay, allRests) : Promise.resolve([]),
-                yDay ? fetchLiveAndWebhookOrdersForDay(yDay, allRests) : Promise.resolve([])
+            // 1) ALL-TIME instant search via Supabase B-tree indexes (May 2026 -> Today, ~250ms!) + live Today/Yesterday from Syrve
+            const rawSearchClean = String(req.query.search || '').replace(/^#+/, '').trim()
+            const [ry, rm, rd] = roNowDay.split('-').map(Number)
+            const p2 = (n) => String(n).padStart(2, '0')
+            const dayAtOffset = (off) => {
+                const dt = new Date(ry, rm - 1, rd - off)
+                return `${dt.getFullYear()}-${p2(dt.getMonth() + 1)}-${p2(dt.getDate())}`
+            }
+            const fetchCachedDay = async (dayStr, offset) => {
+                const dayKey = `raw_search_day_${dayStr}`
+                const ttl = offset === 0 ? 15000 : (offset === 1 ? 180000 : 900000)
+                const hit = localLiveDispatchCache.get(dayKey)
+                if (hit && (Date.now() - hit.timestamp < ttl)) return hit.data
+                const rows = await fetchLiveAndWebhookOrdersForDay(dayStr, allRests).catch(() => [])
+                if (Array.isArray(rows) && rows.length > 0) {
+                    localLiveDispatchCache.set(dayKey, { timestamp: Date.now(), data: rows })
+                }
+                return Array.isArray(rows) ? rows : []
+            }
+
+            const sbSearchPromises = []
+            if (rawSearchClean.length >= 2) {
+                const cols = 'id, restaurant_id, order_id, platform, total_amount, placed_at, created_at, items'
+                sbSearchPromises.push(
+                    withTimeout(supabase.from('platform_sales').select(cols).eq('items->0->_order_meta->>orderNumber', rawSearchClean).limit(60), 2200).catch(() => ({ data: [] })),
+                    withTimeout(supabase.from('platform_sales').select(cols).eq('items->0->_order_meta->>orderNumber', `#${rawSearchClean}`).limit(60), 2200).catch(() => ({ data: [] })),
+                    withTimeout(supabase.from('platform_sales').select(cols).eq('items->0->_order_meta->>externalOrderId', rawSearchClean).limit(40), 2200).catch(() => ({ data: [] }))
+                )
+            }
+
+            const [tOrders, yOrders, ...sbHits] = await Promise.all([
+                fetchCachedDay(dayAtOffset(0), 0),
+                fetchCachedDay(dayAtOffset(1), 1),
+                ...sbSearchPromises
             ])
-            rawOrders = [...(tOrders || []), ...(yOrders || [])]
+            const sbArchiveRows = sbHits.flatMap(r => (Array.isArray(r?.data) ? r.data : []))
+            const fastPool = [...(tOrders || []), ...(yOrders || []), ...sbArchiveRows]
+
+            // 2) Fallback to D-2..D-7 Syrve live days for partial digits or customer/store text queries
+            const hasFastMatch = fastPool.some(o => {
+                const m = (o.items || [])[0]?._order_meta || {}
+                if (m.isPartnerMetaOnly) return false
+                const numStr = String(m.orderNumber || '').replace(/^#+/, '').toLowerCase()
+                const extStr = String(m.externalOrderId || m.pickUpCode || '').toLowerCase()
+                return numStr.includes(searchFilter) || extStr.includes(searchFilter)
+            })
+            let olderSyrveRows = []
+            if (!hasFastMatch) {
+                const olderRes = await Promise.all([2, 3, 4, 5, 6, 7].map(off => fetchCachedDay(dayAtOffset(off), off)))
+                olderSyrveRows = olderRes.flat()
+            }
+
+            rawOrders = [...fastPool, ...olderSyrveRows]
+            rawOrders.sort((a, b) => new Date(b.placed_at || b.created_at || 0) - new Date(a.placed_at || a.created_at || 0))
             if (rawOrders.length > 0) {
                 localLiveDispatchCache.set(basePeriodCacheKey, {
                     timestamp: Date.now(),
@@ -4163,11 +4209,18 @@ app.get('/api/dispatch/live', async (req, res) => {
             const orderNum = cleanKioskOrderNumber(meta.orderNumber, o.order_id, o.platform)
 
             if (searchFilter) {
-                const matchNum = String(orderNum || '').toLowerCase().includes(searchFilter)
+                const matchNum = String(orderNum || '').toLowerCase().includes(searchFilter) ||
+                    String(meta.orderNumber || '').toLowerCase().includes(searchFilter) ||
+                    String(meta.externalOrderId || '').toLowerCase().includes(searchFilter) ||
+                    String(meta.pickUpCode || '').toLowerCase().includes(searchFilter) ||
+                    String(o.order_id || '').toLowerCase().includes(searchFilter)
                 const matchCust = String(meta.customer?.name || meta.customerName || '').toLowerCase().includes(searchFilter) ||
                     String(meta.customer?.phone || meta.customerPhone || '').toLowerCase().includes(searchFilter)
-                const matchRest = String(displayRestaurantName || '').toLowerCase().includes(searchFilter)
-                if (!matchNum && !matchCust && !matchRest) continue
+                const matchCour = String(meta.courier?.name || meta.courierName || '').toLowerCase().includes(searchFilter) ||
+                    String(meta.courier?.awb || meta.courier?.orderId || meta.courierOrderId || '').toLowerCase().includes(searchFilter)
+                const matchRest = String(displayRestaurantName || '').toLowerCase().includes(searchFilter) ||
+                    String(displayCity || '').toLowerCase().includes(searchFilter)
+                if (!matchNum && !matchCust && !matchCour && !matchRest) continue
             }
 
             const isCasieriePlat = rawPlat === 'casierie' || rawPlat === 'in-store' || rawPlat === 'pos' || rawPlat === 'restaurant'
@@ -7709,6 +7762,39 @@ app.put('/api/users/:id', (req, res) => {
     try {
         const user = usersService.updateUser(req.params.id, req.body || {})
         res.json({ success: true, user })
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message })
+    }
+})
+
+app.post('/api/webhooks/telegram-bot', async (req, res) => {
+    const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET || ''
+    if (expectedSecret) {
+        const providedSecret = String(req.headers['x-telegram-bot-api-secret-token'] || '')
+        const a = Buffer.from(providedSecret)
+        const b = Buffer.from(expectedSecret)
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+            return res.status(403).json({ ok: false, error: 'Invalid webhook secret' })
+        }
+    }
+    try {
+        await usersService.syncFromSupabase(true).catch(() => { })
+        const result = await usersService.handleTelegramBotUpdate(req.body || {}, process.env.TELEGRAM_BOT_TOKEN || '')
+        if (result?.matched) {
+            await usersService._saveToSupabase(usersService.state).catch(() => { })
+        }
+        res.json({ ok: true, ...result })
+    } catch (err) {
+        console.error('[TelegramBotWebhook] Error:', err.message)
+        res.json({ ok: true, error: err.message })
+    }
+})
+
+app.post('/api/users/:id/telegram-test', async (req, res) => {
+    try {
+        await usersService.syncFromSupabase(true).catch(() => { })
+        const result = await usersService.sendTelegramTestMessage(req.params.id, process.env.TELEGRAM_BOT_TOKEN || '')
+        res.json({ success: true, ...result })
     } catch (err) {
         res.status(400).json({ success: false, error: err.message })
     }

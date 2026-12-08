@@ -88,6 +88,16 @@ function hashPassword(password) {
   return crypto.createHash('sha256').update(String(password || '') + '_agregattor_salt_2026').digest('hex')
 }
 
+function normalizeTelegramUsername(raw) {
+  if (!raw) return ''
+  let s = String(raw).trim()
+  s = s.replace(/^https?:\/\/(?:t\.me|telegram\.me)\//i, '')
+  s = s.replace(/^t\.me\//i, '')
+  s = s.replace(/^@+/, '')
+  s = s.split(/[/?#\s]/)[0] || ''
+  return s.toLowerCase()
+}
+
 function generateTempPassword() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'
   let out = ''
@@ -399,12 +409,18 @@ class UsersService {
       operational: users.filter(u => u.role === 'operational' || u.role === 'marketing').length,
       managers: users.filter(u => u.role === 'restaurant_manager').length
     }
+    const botUsername = (typeof Netlify !== 'undefined' && Netlify.env?.get?.('TELEGRAM_BOT_USERNAME')) || process.env.TELEGRAM_BOT_USERNAME || 'GetAppFoodAlertsBot'
+    const botConfigured = Boolean((typeof Netlify !== 'undefined' && Netlify.env?.get?.('TELEGRAM_BOT_TOKEN')) || process.env.TELEGRAM_BOT_TOKEN)
     return {
       users,
       kpis,
       roles: ROLE_DEFINITIONS,
       modules: ALL_MODULES,
-      brevo: this.getBrevoStatus()
+      brevo: this.getBrevoStatus(),
+      telegramBot: {
+        username: botUsername,
+        configured: botConfigured
+      }
     }
   }
 
@@ -927,6 +943,11 @@ class UsersService {
         ? payload.allowed_restaurants
         : ['all'],
       invited_by: payload.invited_by || 'Super Admin',
+      telegram_username: normalizeTelegramUsername(payload.telegram_username),
+      telegram_alerts_enabled: Boolean(payload.telegram_alerts_enabled),
+      telegram_chat_id: null,
+      telegram_linked_at: null,
+      telegram_lang: null,
       created_at: new Date().toISOString(),
       last_login_at: null
     }
@@ -981,6 +1002,20 @@ class UsersService {
     if (Array.isArray(payload.allowed_cities)) user.allowed_cities = payload.allowed_cities
     if (Array.isArray(payload.allowed_brands)) user.allowed_brands = payload.allowed_brands
     if (Array.isArray(payload.allowed_restaurants)) user.allowed_restaurants = payload.allowed_restaurants
+
+    if (typeof payload.telegram_username === 'string') {
+      const nextTg = normalizeTelegramUsername(payload.telegram_username)
+      const prevTg = normalizeTelegramUsername(user.telegram_username)
+      user.telegram_username = nextTg
+      // If admin changes or clears the Telegram @username, unlink old chat_id so alerts never go to a previous person
+      if (nextTg !== prevTg) {
+        user.telegram_chat_id = null
+        user.telegram_linked_at = null
+      }
+    }
+    if (typeof payload.telegram_alerts_enabled === 'boolean') {
+      user.telegram_alerts_enabled = payload.telegram_alerts_enabled
+    }
 
     if (payload.temp_password && String(payload.temp_password).trim().length >= 6) {
       const cleanPass = String(payload.temp_password).trim()
@@ -1047,6 +1082,125 @@ class UsersService {
     this.state.users.splice(idx, 1)
     this._save()
     return true
+  }
+
+  linkTelegramUser({ username, chatId, startParam, languageCode } = {}) {
+    if (!chatId) return { matched: false, reason: 'missing_chat_id' }
+    const cleanUser = normalizeTelegramUsername(username)
+    const cleanStart = String(startParam || '').trim()
+
+    let user = null
+    if (cleanStart) {
+      user = (this.state.users || []).find(u => u.id === cleanStart && u.status !== 'blocked')
+    }
+    if (!user && cleanUser) {
+      user = (this.state.users || []).find(
+        u => u.status !== 'blocked' && normalizeTelegramUsername(u.telegram_username) === cleanUser
+      )
+    }
+    if (!user) return { matched: false, reason: 'not_found' }
+
+    const nowIso = new Date().toISOString()
+    user.telegram_chat_id = String(chatId)
+    user.telegram_linked_at = nowIso
+    if (cleanUser && !normalizeTelegramUsername(user.telegram_username)) {
+      user.telegram_username = cleanUser
+    }
+    if (languageCode) {
+      user.telegram_lang = String(languageCode).slice(0, 5).toLowerCase()
+    }
+    user.updated_at = nowIso
+    this._save()
+    return { matched: true, user: this.sanitizeUser(user, true) }
+  }
+
+  async handleTelegramBotUpdate(update, botToken) {
+    const msg = update?.message
+    if (!msg || !msg.chat?.id) return { ok: true, handled: false }
+    // Only link private 1-on-1 chats (ignore groups/channels)
+    if (msg.chat.type && msg.chat.type !== 'private') return { ok: true, handled: false }
+
+    const chatId = String(msg.chat.id)
+    const username = msg.from?.username || msg.chat?.username || ''
+    const langCode = String(msg.from?.language_code || '').toLowerCase()
+    const text = String(msg.text || '').trim()
+    const startMatch = text.match(/^\/start(?:@\S+)?(?:\s+(\S+))?/i)
+    const startParam = startMatch?.[1] || ''
+
+    const res = this.linkTelegramUser({ username, chatId, startParam, languageCode: langCode })
+    const isRu = langCode.startsWith('ru') || String(res.user?.email || '').toLowerCase().endsWith('.ru')
+
+    let reply = ''
+    if (res.matched && res.user) {
+      const u = res.user
+      const citiesStr = (u.allowed_cities || []).includes('all')
+        ? (isRu ? 'Все города' : 'Toate orașele')
+        : (u.allowed_cities || []).join(', ')
+      const brandsStr = (u.allowed_brands || []).includes('all')
+        ? (isRu ? 'Все бренды' : 'Toate brandurile')
+        : (u.allowed_brands || []).join(', ')
+      if (u.telegram_alerts_enabled) {
+        reply = isRu
+          ? `✅ <b>GetApp.FooD — Уведомления о стопах активированы!</b>\n\n👤 Аккаунт: <b>${this._escHtml(u.full_name)}</b>\n📍 Города: <b>${this._escHtml(citiesStr)}</b>\n🏷 Бренды: <b>${this._escHtml(brandsStr)}</b>\n⏱ Проверка каждые 5 мин (10:00–22:00 RO). Вы будете получать только стопы и возвраты по вашим точкам.`
+          : `✅ <b>GetApp.FooD — Alertele automate de STOP au fost activate!</b>\n\n👤 Cont: <b>${this._escHtml(u.full_name)}</b>\n📍 Orașe: <b>${this._escHtml(citiesStr)}</b>\n🏷 Branduri: <b>${this._escHtml(brandsStr)}</b>\n⏱ Verificare automată la fiecare 5 min (10:00–22:00 RO). Primești exclusiv stopurile și revenirile de pe locațiile tale.`
+      } else {
+        reply = isRu
+          ? `✅ Telegram привязан к аккаунту <b>${this._escHtml(u.full_name)}</b>, но уведомления о стопах сейчас отключены администратором.`
+          : `✅ Telegram a fost asociat cu contul <b>${this._escHtml(u.full_name)}</b>, dar alertele de STOP sunt momentan oprite de administrator.`
+      }
+    } else if (startMatch) {
+      const shownHandle = username ? `@${this._escHtml(username)}` : 'Telegram'
+      reply = isRu
+        ? `ℹ️ Аккаунт ${shownHandle} пока не добавлен в GetApp.FooD. Попросите администратора указать ваш @username в разделе «Пользователи» и нажмите /start ещё раз.`
+        : `ℹ️ Contul ${shownHandle} nu este încă adăugat în GetApp.FooD. Solicită administratorului să îți adauge @username-ul în secțiunea «Utilizatori», apoi apasă din nou /start.`
+    }
+
+    if (reply && botToken) {
+      try {
+        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: chatId, text: reply, parse_mode: 'HTML', disable_web_page_preview: true }),
+          signal: AbortSignal.timeout(5000)
+        })
+      } catch (_) {}
+    }
+
+    return { ok: true, handled: true, matched: res.matched, userId: res.user?.id || null }
+  }
+
+  async sendTelegramTestMessage(userId, botToken) {
+    const user = (this.state.users || []).find(u => u.id === userId)
+    if (!user) throw new Error('Utilizatorul nu a fost găsit.')
+    if (!user.telegram_chat_id) {
+      throw new Error('Utilizatorul nu a apăsat încă «Start» pe botul Telegram.')
+    }
+    if (!botToken) {
+      throw new Error('TELEGRAM_BOT_TOKEN lipsește pe server.')
+    }
+    const isRu = String(user.telegram_lang || '').startsWith('ru') || String(user.email || '').toLowerCase().endsWith('.ru')
+    const citiesStr = (user.allowed_cities || []).includes('all')
+      ? (isRu ? 'Все города' : 'Toate orașele')
+      : (user.allowed_cities || []).join(', ')
+    const brandsStr = (user.allowed_brands || []).includes('all')
+      ? (isRu ? 'Все бренды' : 'Toate brandurile')
+      : (user.allowed_brands || []).join(', ')
+    const roTime = new Date().toLocaleTimeString('ro-RO', { timeZone: 'Europe/Bucharest', hour: '2-digit', minute: '2-digit' })
+    const text = isRu
+      ? `🔔 <b>Тест уведомлений GetApp.FooD</b>\n✅ Связь активна (${roTime} RO)\n📍 Зона: <b>${this._escHtml(citiesStr)}</b> · <b>${this._escHtml(brandsStr)}</b>`
+      : `🔔 <b>Test Notificare GetApp.FooD</b>\n✅ Conexiune activă (${roTime} RO)\n📍 Acoperire: <b>${this._escHtml(citiesStr)}</b> · <b>${this._escHtml(brandsStr)}</b>`
+
+    const resp = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: user.telegram_chat_id, text, parse_mode: 'HTML', disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(6000)
+    })
+    const data = await resp.json().catch(() => ({}))
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.description || `Telegram HTTP ${resp.status}`)
+    }
+    return { sent: true, chat_id: user.telegram_chat_id }
   }
 }
 

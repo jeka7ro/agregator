@@ -125,6 +125,11 @@ export default function UsersManagement() {
   const [formCities, setFormCities] = useState(['all'])
   const [formBrands, setFormBrands] = useState(['all'])
   const [formRestaurants, setFormRestaurants] = useState(['all'])
+  const [formTelegramUsername, setFormTelegramUsername] = useState('')
+  const [formTelegramAlertsEnabled, setFormTelegramAlertsEnabled] = useState(false)
+  const [telegramBot, setTelegramBot] = useState({ username: 'GetAppFoodAlertsBot', configured: true })
+  const [testingTelegramId, setTestingTelegramId] = useState(null)
+  const [copiedTgLink, setCopiedTgLink] = useState(false)
   const [savingUser, setSavingUser] = useState(false)
   const [copiedId, setCopiedId] = useState(null)
 
@@ -155,6 +160,9 @@ export default function UsersManagement() {
       ])
       if (uRes?.success) {
         setUsers(uRes.users || [])
+        if (uRes.telegramBot?.username) {
+          setTelegramBot(uRes.telegramBot)
+        }
         if (uRes.brevo) {
           setBrevoStatus(uRes.brevo)
           setBrevoSenderEmailInput(uRes.brevo.senderEmail || 'jeka7ro@gmail.com')
@@ -309,6 +317,9 @@ export default function UsersManagement() {
     setFormCities(['all'])
     setFormBrands(['all'])
     setFormRestaurants(['all'])
+    setFormTelegramUsername('')
+    setFormTelegramAlertsEnabled(false)
+    setCopiedTgLink(false)
     setIsUserModalOpen(true)
   }
 
@@ -328,6 +339,9 @@ export default function UsersManagement() {
     setFormCities(Array.isArray(u.allowed_cities) && u.allowed_cities.length > 0 ? u.allowed_cities : ['all'])
     setFormBrands(Array.isArray(u.allowed_brands) && u.allowed_brands.length > 0 ? u.allowed_brands : ['all'])
     setFormRestaurants(Array.isArray(u.allowed_restaurants) && u.allowed_restaurants.length > 0 ? u.allowed_restaurants : ['all'])
+    setFormTelegramUsername(u.telegram_username ? `@${String(u.telegram_username).replace(/^@+/, '')}` : '')
+    setFormTelegramAlertsEnabled(Boolean(u.telegram_alerts_enabled))
+    setCopiedTgLink(false)
     setIsUserModalOpen(true)
   }
 
@@ -406,7 +420,9 @@ export default function UsersManagement() {
             allowed_pages: formPages,
             allowed_cities: formCities,
             allowed_brands: formBrands,
-            allowed_restaurants: formRestaurants
+            allowed_restaurants: formRestaurants,
+            telegram_username: formTelegramUsername.trim(),
+            telegram_alerts_enabled: formTelegramAlertsEnabled
           })
         })
         const data = await res.json()
@@ -430,6 +446,8 @@ export default function UsersManagement() {
             allowed_cities: formCities,
             allowed_brands: formBrands,
             allowed_restaurants: formRestaurants,
+            telegram_username: formTelegramUsername.trim(),
+            telegram_alerts_enabled: formTelegramAlertsEnabled,
             invited_by: currentUser?.full_name || 'Super Admin',
             app_url: `${window.location.origin}/login`
           })
@@ -545,6 +563,43 @@ export default function UsersManagement() {
       `Данные для входа ${u.full_name} скопированы в буфер обмена!`
     ))
     setTimeout(() => setCopiedId(null), 2000)
+  }
+
+  const handleCopyTelegramLink = (userObj) => {
+    const botHandle = telegramBot?.username || 'GetAppFoodAlertsBot'
+    const link = userObj?.id
+      ? `https://t.me/${botHandle}?start=${encodeURIComponent(userObj.id)}`
+      : `https://t.me/${botHandle}`
+    navigator.clipboard?.writeText(link)
+    setCopiedTgLink(true)
+    showToast('success', tr(
+      `Linkul de activare Telegram (${link}) a fost copiat! Trimite-l utilizatorului să apese «Start».`,
+      `Telegram activation link (${link}) copied! Send it to the user to press «Start».`,
+      `Ссылка активации Telegram (${link}) скопирована! Отправьте пользователю, чтобы он нажал «Старт».`
+    ))
+    setTimeout(() => setCopiedTgLink(false), 2500)
+  }
+
+  const handleTestUserTelegram = async (userObj) => {
+    if (!userObj?.id) return
+    setTestingTelegramId(userObj.id)
+    try {
+      const res = await fetch(getApiUrl(`/api/users/${encodeURIComponent(userObj.id)}/telegram-test`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) throw new Error(data.error || tr('Eroare trimitere test Telegram.', 'Telegram test error.', 'Ошибка отправки теста в Telegram.'))
+      showToast('success', tr(
+        `Mesaj de test trimis în privat pe Telegram către ${userObj.full_name}!`,
+        `Private Telegram test message sent to ${userObj.full_name}!`,
+        `Тестовое сообщение отправлено в личку Telegram для ${userObj.full_name}!`
+      ))
+    } catch (err) {
+      showToast('error', err.message)
+    } finally {
+      setTestingTelegramId(null)
+    }
   }
 
   return (
@@ -922,25 +977,54 @@ export default function UsersManagement() {
 
                     {/* Col 7: Status & Parolă (Compact, fără text lung) */}
                     <td className="py-2 px-2 whitespace-nowrap">
-                      {u.status === 'blocked' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800 whitespace-nowrap">
-                          <Lock size={10} />
-                          <span>{tr('Blocat', 'Blocked', 'Блок.')}</span>
-                        </span>
-                      ) : u.must_change_password ? (
-                        <span
-                          title={tr('Invitație trimisă — schimbă parola la prima logare', 'Invitation sent — changes password on first sign-in', 'Приглашен — смена пароля при 1-м входе')}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 whitespace-nowrap"
-                        >
-                          <KeyRound size={10} className="text-amber-600" />
-                          <span>{tr('Invitat', 'Invited', 'Приглашен')}</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 whitespace-nowrap">
-                          <CheckCircle2 size={10} />
-                          <span>{tr('Activ', 'Active', 'Активен')}</span>
-                        </span>
-                      )}
+                      <div className="flex flex-col items-start gap-1">
+                        {u.status === 'blocked' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800 whitespace-nowrap">
+                            <Lock size={10} />
+                            <span>{tr('Blocat', 'Blocked', 'Блок.')}</span>
+                          </span>
+                        ) : u.must_change_password ? (
+                          <span
+                            title={tr('Invitație trimisă — schimbă parola la prima logare', 'Invitation sent — changes password on first sign-in', 'Приглашен — смена пароля при 1-м входе')}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 whitespace-nowrap"
+                          >
+                            <KeyRound size={10} className="text-amber-600" />
+                            <span>{tr('Invitat', 'Invited', 'Приглашен')}</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 whitespace-nowrap">
+                            <CheckCircle2 size={10} />
+                            <span>{tr('Activ', 'Active', 'Активен')}</span>
+                          </span>
+                        )}
+                        {u.telegram_alerts_enabled && (
+                          u.telegram_chat_id ? (
+                            <span
+                              title={tr(
+                                `Alerte STOP active în privat pe Telegram${u.telegram_username ? ` (@${u.telegram_username})` : ''}`,
+                                `Private Telegram STOP alerts active${u.telegram_username ? ` (@${u.telegram_username})` : ''}`,
+                                `Личные Telegram-алерты СТОП активны${u.telegram_username ? ` (@${u.telegram_username})` : ''}`
+                              )}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 whitespace-nowrap"
+                            >
+                              <Send size={9} />
+                              <span>TG{u.telegram_username ? ` @${u.telegram_username}` : ''}</span>
+                            </span>
+                          ) : (
+                            <span
+                              title={tr(
+                                `Așteaptă /start pe @${telegramBot.username}`,
+                                `Waiting for /start on @${telegramBot.username}`,
+                                `Ожидает /start в @${telegramBot.username}`
+                              )}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25 whitespace-nowrap"
+                            >
+                              <Clock size={9} />
+                              <span>{tr('TG · Așteaptă Start', 'TG · Pending Start', 'TG · Ждёт Старт')}</span>
+                            </span>
+                          )
+                        )}
+                      </div>
                     </td>
 
                     {/* Col 8: Status Email Live (Brevo) & Deschidere Cont */}
@@ -1616,6 +1700,113 @@ export default function UsersManagement() {
                   })}
                 </div>
               </div>
+
+              {/* Row 5b: Alerte STOP Private pe Telegram (per utilizator, filtrate pe oraș/brand) */}
+              {(() => {
+                const cleanInputTg = formTelegramUsername.trim().replace(/^https?:\/\/(?:t\.me|telegram\.me)\//i, '').replace(/^@+/, '').toLowerCase()
+                const savedTg = String(editingUser?.telegram_username || '').replace(/^@+/, '').toLowerCase()
+                const isLinked = Boolean(editingUser?.telegram_chat_id && (!cleanInputTg || cleanInputTg === savedTg))
+                return (
+                  <div className={`p-3.5 rounded-2xl border ${
+                    isDark ? 'bg-slate-800/40 border-slate-800' : 'bg-slate-50/80 border-slate-200/80'
+                  }`}>
+                    <div className="flex items-center justify-between gap-3 mb-2.5">
+                      <span className="text-xs font-extrabold flex items-center gap-1.5 min-w-0">
+                        <Send size={13} className="text-emerald-500 shrink-0" />
+                        <span className="truncate">
+                          {tr('Alerte STOP pe Telegram (Privat)', 'Private Telegram STOP Alerts', 'Личные уведомления СТОП в Telegram')}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={formTelegramAlertsEnabled}
+                        aria-label={tr('Activează alertele STOP pe Telegram', 'Enable Telegram STOP alerts', 'Включить Telegram-уведомления о стопах')}
+                        onClick={() => setFormTelegramAlertsEnabled(prev => !prev)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer touch-manipulation ${
+                          formTelegramAlertsEnabled
+                            ? 'bg-[#047857]'
+                            : isDark ? 'bg-slate-700' : 'bg-slate-300'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                            formTelegramAlertsEnabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                      <div className="min-w-0">
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                          {tr('@USERNAME TELEGRAM', 'TELEGRAM @USERNAME', '@USERNAME В TELEGRAM')}
+                        </label>
+                        <input
+                          type="text"
+                          value={formTelegramUsername}
+                          onChange={(e) => setFormTelegramUsername(e.target.value)}
+                          placeholder="@sergiu_sm"
+                          className={`h-9 w-full px-3 rounded-xl border text-base sm:text-xs font-semibold outline-none transition-colors ${
+                            isDark ? 'bg-slate-900 border-slate-700 text-white focus:border-emerald-500' : 'bg-white border-slate-200 text-slate-900 focus:border-emerald-500'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 min-w-0 sm:justify-end">
+                        {isLinked ? (
+                          <>
+                            <span className="inline-flex items-center gap-1 px-2.5 h-9 rounded-xl text-[11px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                              <CheckCircle2 size={12} />
+                              <span>{tr('Conectat', 'Connected', 'Подключён')}</span>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={testingTelegramId === editingUser?.id}
+                              onClick={() => handleTestUserTelegram(editingUser)}
+                              className={`h-9 px-3 rounded-xl text-[11px] font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 ${
+                                isDark
+                                  ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Send size={11} className="text-emerald-500" />
+                              <span>{testingTelegramId === editingUser?.id ? tr('Se trimite...', 'Sending...', 'Отправка...') : tr('Trimite Test', 'Send Test', 'Тест')}</span>
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyTelegramLink(editingUser)}
+                            className={`h-9 px-3 rounded-xl text-[11px] font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                              copiedTgLink
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : isDark
+                                  ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            {copiedTgLink ? <Check size={12} /> : <Copy size={12} className="text-emerald-500" />}
+                            <span>
+                              {copiedTgLink
+                                ? tr('Link copiat!', 'Link copied!', 'Ссылка скопирована!')
+                                : tr(`Copiază link @${telegramBot.username}`, `Copy @${telegramBot.username} link`, `Ссылка @${telegramBot.username}`)}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {tr(
+                        `Primește în privat exclusiv stopurile din orașele și brandurile selectate mai sus. Utilizatorul apasă o singură dată «Start» pe @${telegramBot.username} și se conectează automat.`,
+                        `Receives private alerts strictly for the cities and brands selected above. User presses «Start» once on @${telegramBot.username} to auto-link.`,
+                        `Получает в личку только стопы по выбранным выше городам и брендам. Пользователь нажимает «Старт» один раз в @${telegramBot.username} для автопривязки.`
+                      )}
+                    </p>
+                  </div>
+                )
+              })()}
 
               {/* Row 6: Checkboxes & Status */}
               <div className={`px-4 py-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${

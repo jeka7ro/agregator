@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import crypto from 'crypto'
 import { fileURLToPath } from 'url'
 import tls from 'tls'
 import { createClient } from '@supabase/supabase-js'
@@ -1633,7 +1634,7 @@ export default async (req, context) => {
     if (path === '/telegram/test' && req.method === 'POST') {
       let body = {}
       try { body = await req.json() } catch (_) { }
-      const token = body.botToken || process.env.TELEGRAM_BOT_TOKEN
+      const token = body.botToken || (typeof Netlify !== 'undefined' && Netlify.env?.get?.('TELEGRAM_BOT_TOKEN')) || process.env.TELEGRAM_BOT_TOKEN
       const chatId = body.chatId
       if (!token) {
         return new Response(JSON.stringify({ success: false, error: 'Telegram Bot Token lipsește.' }), { status: 400, headers: CORS_HEADERS })
@@ -2067,18 +2068,66 @@ export default async (req, context) => {
 
       let rawOrders = []
       const basePeriodCacheKey = searchFilter
-        ? `raw_search_multi`
+        ? `raw_search_${searchFilter}`
         : `raw_period_${effectivePeriodKey}_${fromYmd || ''}_${toYmd || ''}`
       const cachedRawPeriod = liveDispatchCache.get(basePeriodCacheKey)
 
       if (cachedRawPeriod && (Date.now() - cachedRawPeriod.timestamp < dispatchCacheTtl)) {
         rawOrders = cachedRawPeriod.data
       } else if (searchFilter) {
-        const [tOrders, yOrders] = await Promise.all([
-          fetchLiveAndWebhookOrdersForDay(roDateStr, allRests),
-          fetchLiveAndWebhookOrdersForDay(yDateStr, allRests)
+        // 1) ALL-TIME instant search via Supabase B-tree indexes (May 2026 -> Today, ~250ms!) + live Today/Yesterday from Syrve
+        const rawSearchClean = String(url.searchParams.get('search') || '').replace(/^#+/, '').trim()
+        const fetchCachedDay = async (dayStr, offset) => {
+          const dayKey = `raw_search_day_${dayStr}`
+          const ttl = offset === 0 ? 15000 : (offset === 1 ? 180000 : 900000)
+          const hit = liveDispatchCache.get(dayKey)
+          if (hit && (Date.now() - hit.timestamp < ttl)) return hit.data
+          const rows = await fetchLiveAndWebhookOrdersForDay(dayStr, allRests).catch(() => [])
+          if (Array.isArray(rows) && rows.length > 0) {
+            liveDispatchCache.set(dayKey, { timestamp: Date.now(), data: rows })
+          }
+          return Array.isArray(rows) ? rows : []
+        }
+
+        const sbSearchPromises = []
+        if (rawSearchClean.length >= 2) {
+          const cols = 'id, platform, restaurant_id, order_id, total_amount, placed_at, created_at, items'
+          sbSearchPromises.push(
+            withTimeout(supabase.from('platform_sales').select(cols).eq('items->0->_order_meta->>orderNumber', rawSearchClean).limit(60), 2200).catch(() => ({ data: [] })),
+            withTimeout(supabase.from('platform_sales').select(cols).eq('items->0->_order_meta->>orderNumber', `#${rawSearchClean}`).limit(60), 2200).catch(() => ({ data: [] })),
+            withTimeout(supabase.from('platform_sales').select(cols).eq('items->0->_order_meta->>externalOrderId', rawSearchClean).limit(40), 2200).catch(() => ({ data: [] }))
+          )
+        }
+
+        const [tOrders, yOrders, ...sbHits] = await Promise.all([
+          fetchCachedDay(roDateStr, 0),
+          fetchCachedDay(yDateStr, 1),
+          ...sbSearchPromises
         ])
-        rawOrders = [...(tOrders || []), ...(yOrders || [])]
+        const sbArchiveRows = sbHits.flatMap(r => (Array.isArray(r?.data) ? r.data : []))
+        const fastPool = [...(tOrders || []), ...(yOrders || []), ...sbArchiveRows]
+
+        // 2) If exact all-time index + Today/Yesterday didn't match (e.g. partial digits or customer/store name), scan D-2..D-7 Syrve days too
+        const hasFastMatch = fastPool.some(o => {
+          const m = (o.items || [])[0]?._order_meta || {}
+          if (m.isPartnerMetaOnly) return false
+          const numStr = String(m.orderNumber || '').replace(/^#+/, '').toLowerCase()
+          const extStr = String(m.externalOrderId || m.pickUpCode || '').toLowerCase()
+          return numStr.includes(searchFilter) || extStr.includes(searchFilter)
+        })
+        let olderSyrveRows = []
+        if (!hasFastMatch) {
+          const olderDays = []
+          for (let offset = 2; offset < 8; offset++) {
+            const dt = new Date(y, m, d - offset)
+            olderDays.push({ dayStr: toYmdLocal(dt), offset })
+          }
+          const olderRes = await Promise.all(olderDays.map(({ dayStr, offset }) => fetchCachedDay(dayStr, offset)))
+          olderSyrveRows = olderRes.flat()
+        }
+
+        rawOrders = [...fastPool, ...olderSyrveRows]
+        rawOrders.sort((a, b) => new Date(b.placed_at || b.created_at || 0) - new Date(a.placed_at || a.created_at || 0))
         if (rawOrders.length > 0) {
           liveDispatchCache.set(basePeriodCacheKey, {
             timestamp: Date.now(),
@@ -2478,11 +2527,18 @@ export default async (req, context) => {
         const orderNum = cleanKioskOrderNumber(meta.orderNumber, o.order_id, o.platform)
 
         if (searchFilter) {
-          const matchNum = String(orderNum || '').toLowerCase().includes(searchFilter)
+          const matchNum = String(orderNum || '').toLowerCase().includes(searchFilter) ||
+            String(meta.orderNumber || '').toLowerCase().includes(searchFilter) ||
+            String(meta.externalOrderId || '').toLowerCase().includes(searchFilter) ||
+            String(meta.pickUpCode || '').toLowerCase().includes(searchFilter) ||
+            String(o.order_id || '').toLowerCase().includes(searchFilter)
           const matchCust = String(meta.customer?.name || meta.customerName || '').toLowerCase().includes(searchFilter) ||
             String(meta.customer?.phone || meta.customerPhone || '').toLowerCase().includes(searchFilter)
-          const matchRest = String(displayRestaurantName || '').toLowerCase().includes(searchFilter)
-          if (!matchNum && !matchCust && !matchRest) continue
+          const matchCour = String(meta.courier?.name || meta.courierName || '').toLowerCase().includes(searchFilter) ||
+            String(meta.courier?.awb || meta.courier?.orderId || meta.courierOrderId || '').toLowerCase().includes(searchFilter)
+          const matchRest = String(displayRestaurantName || '').toLowerCase().includes(searchFilter) ||
+            String(displayCity || '').toLowerCase().includes(searchFilter)
+          if (!matchNum && !matchCust && !matchCour && !matchRest) continue
         }
 
         const rawPlat = (o.platform || '').toLowerCase().trim()
@@ -4737,6 +4793,33 @@ export default async (req, context) => {
       }), { status: 200, headers: CORS_HEADERS })
     }
 
+    // Dedicated Telegram Bot Webhook (auto-links user chat_id on /start)
+    if (path === '/webhooks/telegram-bot' && req.method === 'POST') {
+      const expectedSecret = (typeof Netlify !== 'undefined' && Netlify.env?.get?.('TELEGRAM_WEBHOOK_SECRET')) || process.env.TELEGRAM_WEBHOOK_SECRET || ''
+      if (expectedSecret) {
+        const providedSecret = req.headers.get('x-telegram-bot-api-secret-token') || ''
+        const a = Buffer.from(providedSecret)
+        const b = Buffer.from(expectedSecret)
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+          return new Response(JSON.stringify({ ok: false, error: 'Invalid webhook secret' }), { status: 403, headers: CORS_HEADERS })
+        }
+      }
+      let update = {}
+      try { update = await req.json() } catch (_) { }
+      const botToken = (typeof Netlify !== 'undefined' && Netlify.env?.get?.('TELEGRAM_BOT_TOKEN')) || process.env.TELEGRAM_BOT_TOKEN || ''
+      try {
+        await usersService.syncFromSupabase(true).catch(() => { })
+        const result = await usersService.handleTelegramBotUpdate(update, botToken)
+        if (result?.matched) {
+          await usersService._saveToSupabase(usersService.state).catch(() => { })
+        }
+        return new Response(JSON.stringify({ ok: true, ...result }), { status: 200, headers: CORS_HEADERS })
+      } catch (err) {
+        console.error('[TelegramBotWebhook] Error:', err.message)
+        return new Response(JSON.stringify({ ok: true, error: err.message }), { status: 200, headers: CORS_HEADERS })
+      }
+    }
+
     if (path.startsWith('/webhooks/') && req.method === 'POST') {
       const platform = path.replace('/webhooks/', '')
       let payload = {}
@@ -5650,6 +5733,18 @@ export default async (req, context) => {
         const brevo = usersService.updateBrevoConfig(body)
         await usersService._saveToSupabase().catch(() => { })
         return new Response(JSON.stringify({ success: true, brevo }), { status: 200, headers: CORS_HEADERS })
+      } catch (err) {
+        return new Response(JSON.stringify({ success: false, error: err.message }), { status: 400, headers: CORS_HEADERS })
+      }
+    }
+
+    if (path.startsWith('/users/') && path.endsWith('/telegram-test') && req.method === 'POST') {
+      const userId = decodeURIComponent(path.replace('/users/', '').replace('/telegram-test', '').trim())
+      try {
+        await usersService.syncFromSupabase(true).catch(() => { })
+        const botToken = (typeof Netlify !== 'undefined' && Netlify.env?.get?.('TELEGRAM_BOT_TOKEN')) || process.env.TELEGRAM_BOT_TOKEN || ''
+        const result = await usersService.sendTelegramTestMessage(userId, botToken)
+        return new Response(JSON.stringify({ success: true, ...result }), { status: 200, headers: CORS_HEADERS })
       } catch (err) {
         return new Response(JSON.stringify({ success: false, error: err.message }), { status: 400, headers: CORS_HEADERS })
       }

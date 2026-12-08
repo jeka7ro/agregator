@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getProductImage } from '../src/lib/productImages.js'
 import { maskCustomerName, maskPhone } from '../src/lib/orderUtils.js'
-import { isRestaurantWorkingNow, isScheduledHoursMessage } from '../lib/live-platform-checkers.js'
+import { isRestaurantWorkingNow, isScheduledHoursMessage, doesUserMatchRestaurantStop } from '../lib/live-platform-checkers.js'
 
 test('Seam 1 (Product Photos): P_ / PW_ sushi & poki dishes never receive Smash Me /7601594/ photos', () => {
   const puiCrunch = getProductImage('P_Pui crunch in sos tom yum cu portocale', 'Roll Master')
@@ -44,4 +44,35 @@ test('Seam 3 (Live Monitoring Safe Window): default 11:10-20:45 RO, Sibiu 11:30-
   assert.equal(isScheduledHoursMessage('Closing at 21:15'), true)
   assert.equal(isScheduledHoursMessage('Închis temporar'), false)
   assert.equal(isScheduledHoursMessage('Momentan nu acceptă comenzi'), false)
+})
+
+test('Seam 4 (Private Scoped Telegram STOP Alerts): strict city/brand/status/toggle isolation', () => {
+  const sergiu = {
+    id: 'usr_sergiu',
+    status: 'active',
+    allowed_cities: ['BUCURESTI'],
+    allowed_brands: ['Roll Master'],
+    allowed_restaurants: ['all'],
+    telegram_username: 'sergiu_sm',
+    telegram_alerts_enabled: true,
+    telegram_chat_id: '111222333'
+  }
+  const bucRoll = { id: 'r1', name: 'BUC UNIRII (Roll Master)', city: 'București' }
+  const bucPoki = { id: 'r2', name: 'BUC UNIRII (Poki Woki)', city: 'București' }
+  const clujRoll = { id: 'r3', name: 'CLUJ (Roll Master)', city: 'Cluj-Napoca' }
+
+  assert.equal(doesUserMatchRestaurantStop(sergiu, bucRoll), true)
+  assert.equal(doesUserMatchRestaurantStop(sergiu, bucPoki), false)
+  assert.equal(doesUserMatchRestaurantStop(sergiu, clujRoll), false)
+  assert.equal(doesUserMatchRestaurantStop({ ...sergiu, telegram_alerts_enabled: false }, bucRoll), false)
+  assert.equal(doesUserMatchRestaurantStop({ ...sergiu, status: 'blocked' }, bucRoll), false)
+  assert.equal(doesUserMatchRestaurantStop({ ...sergiu, telegram_chat_id: null }, bucRoll), false)
+
+  const admin = {
+    ...sergiu,
+    allowed_cities: ['all'],
+    allowed_brands: ['all']
+  }
+  assert.equal(doesUserMatchRestaurantStop(admin, clujRoll), true)
+  assert.equal(doesUserMatchRestaurantStop(admin, bucPoki), true)
 })

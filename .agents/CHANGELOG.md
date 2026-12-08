@@ -1,5 +1,27 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-08 17:55 — Alerte STOP Private pe Telegram per Utilizator (`@GetAppFoodAlertsBot`, filtrare strictă pe oraș/brand)
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - Configurat securizat pe Netlify (`--secret --context production --scope functions`, 0 credite build) și în `.env` local variabilele `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` și `TELEGRAM_BOT_USERNAME` (`@GetAppFoodAlertsBot`).
+  - Adăugat câmpurile `telegram_username`, `telegram_alerts_enabled`, `telegram_chat_id`, `telegram_linked_at`, `telegram_lang` + auto-asociere la `/start` (`handleTelegramBotUpdate`) și test direct (`sendTelegramTestMessage`) în [users-service.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/services/users-service.js).
+  - Expus webhook-ul securizat cu `timingSafeEqual` `POST /api/webhooks/telegram-bot` și `POST /api/users/:id/telegram-test` în ambele backend-uri ([api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js), [api-server.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/api-server.js)).
+  - Rutat alertele de STOP & REVENIRE din [live-platform-checkers.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/live-platform-checkers.js) per utilizator conectat cu filtrare strictă fail-closed pe `allowed_cities`, `allowed_brands`, `allowed_restaurants`, `status !== 'blocked'` și `telegram_alerts_enabled === true` (inclusiv format RO/RU automat).
+  - Adăugat în [UsersManagement.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/UsersManagement.jsx) cardul Apple HIG **Alerte STOP pe Telegram (Privat)** cu `@username`, switch ON/OFF, buton 1-click **Copiază link `@GetAppFoodAlertsBot`** (cu `?start=<userId>`), buton **Trimite Test** și badge compact `TG` în tabel.
+  - Extins suita [seams-regression.test.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/tests/seams-regression.test.mjs) cu Seam 4 (izolare strictă oraș/brand/status/toggle).
+- **Fișiere:** `workers/src/services/users-service.js`, `netlify/functions/api.js`, `workers/src/api-server.js`, `lib/live-platform-checkers.js`, `src/pages/UsersManagement.jsx`, `tests/seams-regression.test.mjs`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local — pregătit pentru 1 singur push împreună cu căutarea pe tot istoricul)
+- **Build / Teste:** `node --check` OK; `node --test` PASS; `npm run build` OK; `run_prepush_audit.py` VERDE.
+
+### 2026-12-07 18:08 — Căutare Globală pe TOT Istoricul (Mai → Dec 2026, `<350ms` via indexuri Supabase) + Fallback 8 zile Syrve
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - După crearea celor 3 indexuri B-tree în Supabase (`idx_platform_sales_placed_at`, `idx_platform_sales_order_number`, `idx_platform_sales_external_order_id`), `/api/dispatch/live?search=...` în ambele backend-uri ([api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js), [api-server.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/api-server.js)) caută acum **instant în TOT istoricul din Supabase (din mai 2026 până azi)** după `orderNumber` (cu/fără `#`) și `externalOrderId` + live Azi/Ieri din Syrve, cu fallback pe ultimele 8 zile Syrve pentru căutări parțiale sau după nume client/curier/locație.
+  - Îmbunătățit UX-ul barei de căutare în [Dispatch.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/Dispatch.jsx): un singur apel curat `?search=`, stare `Se caută comanda în tot istoricul...` (fără flash fals `0 comenzi`), titlu dinamic `Rezultate «...» · Tot istoricul`, sortare cel mai nou primul, și `16px` pe mobil (anti-zoom iOS Safari).
+- **Fișiere:** `netlify/functions/api.js`, `workers/src/api-server.js`, `src/pages/Dispatch.jsx`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** test live pe bonuri din `25.10`, `16.11`, `29.11` și `06.12` PASS; `npm run build` OK; `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
 ### 2026-12-07 17:00 — Eliminat caseta duplicată `#bon` din antetul coloanei `Nr. Bon & Oră` (`Dispatch.jsx`)
 - **Autor:** Antigravity
 - **Ce s-a făcut:** Eliminat a doua bară de căutare adăugată sub `Nr. Bon & Oră` din [Dispatch.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/Dispatch.jsx), păstrând o singură bară curată de căutare (`Caută nr. bon, client, curier...`) — cu păstrarea îmbunătățirii de match cu/fără `#` și cod extern.

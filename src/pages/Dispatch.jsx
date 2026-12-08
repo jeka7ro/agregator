@@ -669,31 +669,30 @@ export default function Dispatch() {
     })
   }, [orders, selectedCity, selectedBrand, selectedRestaurantId, selectedLocationObj, selectedPeriod])
 
-  // Păstrează în memorie rezultate căutate pe server (Azi + Ieri) DOAR când utilizatorul caută activ (>= 2 caractere)
+  // Păstrează în memorie rezultate căutate pe server (toate ultimele 8 zile din Syrve) DOAR când utilizatorul caută activ (>= 2 caractere)
   // și filtrează strict pe scope-ul utilizatorului (oraș/brand/restaurant) pentru zero scurgeri între orașe
   const [extraSearchOrders, setExtraSearchOrders] = useState([])
+  const [isSearchingServer, setIsSearchingServer] = useState(false)
 
   useEffect(() => {
     const q = searchQuery.trim().replace(/^#+/, '').trim()
-    if (q.length < 2) return
+    if (q.length < 2) {
+      setIsSearchingServer(false)
+      return
+    }
     let cancelled = false
+    setIsSearchingServer(true)
     const timer = setTimeout(() => {
-      const cityParam = selectedCity !== 'all' ? `&city=${encodeURIComponent(selectedCity)}` : ''
-      const altPeriod = selectedPeriod === 'today' ? 'yesterday' : 'today'
-      Promise.all([
-        fetch(getApiUrl(`/api/dispatch/live?search=${encodeURIComponent(q)}${cityParam}&limit=500`)).then(r => (r.ok ? r.json() : null)).catch(() => null),
-        fetch(getApiUrl(`/api/dispatch/live?period=${altPeriod}${cityParam}&limit=1500`)).then(r => (r.ok ? r.json() : null)).catch(() => null)
-      ])
-        .then(([searchJson, altJson]) => {
+      const cityParam = (hasScopeRestrictions && selectedCity !== 'all') ? `&city=${encodeURIComponent(selectedCity)}` : ''
+      fetch(getApiUrl(`/api/dispatch/live?search=${encodeURIComponent(q)}${cityParam}&limit=500`))
+        .then(r => (r.ok ? r.json() : null))
+        .then((searchJson) => {
           if (cancelled) return
-          const merged = [
-            ...(Array.isArray(searchJson?.orders) ? searchJson.orders : []),
-            ...(Array.isArray(altJson?.orders) ? altJson.orders : [])
-          ]
-          if (merged.length > 0) {
+          const found = Array.isArray(searchJson?.orders) ? searchJson.orders : []
+          if (found.length > 0) {
             setExtraSearchOrders(prev => {
               const byKey = new Map()
-                ;[...merged, ...prev].forEach(o => {
+                ;[...found, ...prev].forEach(o => {
                   const k = o.order_id || `${o.order_number}_${o.restaurant_id}_${o.placed_at || o.created_at}`
                   if (!byKey.has(k)) byKey.set(k, o)
                 })
@@ -702,12 +701,15 @@ export default function Dispatch() {
           }
         })
         .catch(() => { })
-    }, 200)
+        .finally(() => {
+          if (!cancelled) setIsSearchingServer(false)
+        })
+    }, 220)
     return () => {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [searchQuery, selectedPeriod, selectedCity])
+  }, [searchQuery, selectedCity, hasScopeRestrictions])
 
   // Comenzi filtrate conform canalului, tab-ului activ și căutării
   // Când se caută în bara de căutare (ex. după nr. bon #14034), căutarea acoperă Azi + Ieri STRICT în scope-ul permis al utilizatorului
@@ -735,14 +737,14 @@ export default function Dispatch() {
         const rawNum = String(o.order_number || '').toLowerCase()
         const cleanNum = rawNum.replace(/^#+/, '')
         const dispNum = String(formatDisplayOrderNumber(o.order_number, o.order_id, o.channel || o.platform) || '').toLowerCase()
-        const extNum = String(o.external_number || o.partner_order_id || '').toLowerCase()
+        const extNum = String(o.external_order_id || o.external_number || o.partner_order_id || o.pick_up_code || '').toLowerCase()
         const matchNum = rawNum.includes(q) || (qNoHash && (cleanNum.includes(qNoHash) || dispNum.includes(qNoHash) || extNum.includes(qNoHash))) || dispNum.includes(q)
         const matchRest = (o.restaurant_name || '').toLowerCase().includes(q)
         const matchCust = (o.customer?.name || '').toLowerCase().includes(q) || (o.customer?.phone || '').includes(q)
         const matchCour = (o.courier?.name || '').toLowerCase().includes(q) || (o.courier?.awb || '').toLowerCase().includes(q)
         const matchCity = (o.restaurant_city || '').toLowerCase().includes(q)
         return matchNum || matchRest || matchCust || matchCour || matchCity
-      })
+      }).sort((a, b) => new Date(b.placed_at || b.created_at || 0) - new Date(a.placed_at || a.created_at || 0))
     }
 
     return baseFilteredOrders.filter(o => {
@@ -1600,36 +1602,45 @@ export default function Dispatch() {
             </div>
             <h2 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
               <span>
-                {selectedPeriod === 'today'
-                  ? t('dispatch.table_title_clean', 'Tabel Operațional Live „Azi”')
-                  : t('dispatch.table_title_dynamic', `Tabel Operațional «${currentPeriodLabel}»`, { period: currentPeriodLabel })}
+                {searchQuery.trim()
+                  ? (language === 'ru'
+                    ? `Поиск «${searchQuery.trim()}» · Весь архив`
+                    : language === 'en'
+                      ? `Search «${searchQuery.trim()}» · All history`
+                      : `Rezultate «${searchQuery.trim()}» · Tot istoricul`)
+                  : selectedPeriod === 'today'
+                    ? t('dispatch.table_title_clean', 'Tabel Operațional Live „Azi”')
+                    : t('dispatch.table_title_dynamic', `Tabel Operațional «${currentPeriodLabel}»`, { period: currentPeriodLabel })}
               </span>
               <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 tabular-nums">
-                {totalFiltered} {t('common.orders', 'comenzi')}
+                {isSearchingServer ? '…' : `${totalFiltered} ${t('common.orders', 'comenzi')}`}
               </span>
             </h2>
           </div>
 
-          {/* Căutare rapidă în comenzi */}
+          {/* Căutare rapidă în comenzi (toate ultimele 8 zile) */}
           <div className="relative w-full sm:w-80 md:w-96">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
             <input
               type="text"
+              inputMode="search"
               placeholder={t('dispatch.search_placeholder', 'Caută nr. bon, client, curier...')}
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value)
                 setPage(1)
               }}
-              className={`w-full pl-9 ${searchQuery ? 'pr-24' : 'pr-3'} py-1.5 text-xs font-medium rounded-full border transition-all outline-none ${isDark
+              className={`w-full pl-9 ${searchQuery ? 'pr-24' : 'pr-3'} py-1.5 text-[16px] sm:text-xs font-medium rounded-full border transition-all outline-none touch-manipulation ${isDark
                   ? 'bg-slate-800/80 border-slate-700 text-white placeholder-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
                   : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
                 }`}
             />
             {searchQuery && (
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                <span className="bg-emerald-600 text-white rounded-full px-1.5 py-0.5 text-[10px] font-bold tracking-tight whitespace-nowrap shadow-xs">
-                  {totalFiltered} / {baseFilteredOrders.length}
+                <span className="bg-emerald-600 text-white rounded-full px-1.5 py-0.5 text-[10px] font-bold tracking-tight whitespace-nowrap shadow-xs tabular-nums">
+                  {isSearchingServer
+                    ? (language === 'ru' ? 'Поиск…' : language === 'en' ? 'Searching…' : 'Caută…')
+                    : `${totalFiltered} ${language === 'ru' ? 'найд.' : language === 'en' ? 'found' : 'găsite'}`}
                 </span>
                 <button
                   type="button"
@@ -1746,7 +1757,13 @@ export default function Dispatch() {
               {paginatedOrders.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-400">
-                    {t('dispatch.no_orders_found', 'Nu s-au găsit comenzi conform filtrelor selectate.')}
+                    {isSearchingServer
+                      ? (language === 'ru'
+                        ? 'Поиск заказа по всей истории...'
+                        : language === 'en'
+                          ? 'Searching across all order history...'
+                          : 'Se caută comanda în tot istoricul...')
+                      : t('dispatch.no_orders_found', 'Nu s-au găsit comenzi conform filtrelor selectate.')}
                   </td>
                 </tr>
               ) : (
