@@ -1033,7 +1033,7 @@ app.post(['/api/webhooks/iiko', '/api/webhooks/iiko/*'], async (req, res) => {
                         const { data: directRows } = await supabase
                             .from('platform_sales')
                             .select('id, order_id, restaurant_id, platform, total_amount, placed_at, items')
-                            .or(`and(order_id.gte.${refId},order_id.lt.${refId}~),and(order_id.gte.${whRefPrefix},order_id.lt.${whRefPrefix}~)`)
+                            .or(`order_id.eq.${whRefPrefix},and(order_id.gte.${refId},order_id.lt.${refId}~)`)
                         if (Array.isArray(directRows) && directRows.length > 0) {
                             matchingRows = directRows.filter(r => !String(r.order_id || '').startsWith('sys_') && isWhCourierCompat(r.platform, whCourierCompHint))
                         }
@@ -1158,13 +1158,40 @@ app.post(['/api/webhooks/iiko', '/api/webhooks/iiko/*'], async (req, res) => {
                     if (carrierKey) {
                         const partnerOrderId = `wh_${todayDayPrefix}_${carrierKey}`
                         const matchedRestId = matchingRows[0]?.restaurant_id || restaurants?.[0]?.id || null
-                        const prevPartnerTimings = matchingRows.reduce((acc, r) => {
-                            const rt = r?.items?.[0]?._order_meta?.timings || {}
-                            if (rt.whenSended && (String(rt.whenSended).endsWith('Z') || r?.items?.[0]?._order_meta?.isPartnerMetaOnly)) acc.whenSended = acc.whenSended || rt.whenSended
+                        const prevPartnerMeta = matchingRows.reduce((acc, r) => {
+                            const rm = r?.items?.[0]?._order_meta || {}
+                            const rt = rm.timings || {}
+                            const rc = rm.courier || {}
+                            if (rt.whenSended && (String(rt.whenSended).endsWith('Z') || rm.isPartnerMetaOnly)) acc.whenSended = acc.whenSended || rt.whenSended
                             if (rt.whenArrivedAtCustomer) acc.whenArrivedAtCustomer = acc.whenArrivedAtCustomer || rt.whenArrivedAtCustomer
                             if (rt.realDeliveredAt) acc.realDeliveredAt = acc.realDeliveredAt || rt.realDeliveredAt
+                            if (rm.trackingUrl || rc.trackingUrl) acc.trackingUrl = acc.trackingUrl || rm.trackingUrl || rc.trackingUrl
+                            if (rm.deliveryFee || rc.deliveryFee) acc.deliveryFee = acc.deliveryFee || rm.deliveryFee || rc.deliveryFee
+                            if (rm.courierOrderId || rc.awb || rc.orderId) acc.courierOrderId = acc.courierOrderId || rm.courierOrderId || rc.awb || rc.orderId
+                            if (rm.orderNumber) acc.orderNumber = acc.orderNumber || rm.orderNumber
+                            if (rm.courierStatus || rc.status) acc.courierStatus = acc.courierStatus || rm.courierStatus || rc.status
+                            if (rc.company) acc.courierCompany = acc.courierCompany || rc.company
+                            if (rc.name) acc.courierName = acc.courierName || rc.name
                             return acc
                         }, {})
+                        const getWhRank = (st) => {
+                            const u = String(st || '').toUpperCase()
+                            if (!u) return 0
+                            if (u.includes('DELIVERED') || u.includes('DROPPED') || u.includes('DROP_OFF') || u.includes('DROPOFF') || u.includes('COMPLETED') || u.includes('CANCEL')) return 5
+                            if (u.includes('AT CUSTOMER') || u.includes('AT_CUSTOMER') || u.includes('ARRIVED') || u.includes('AT_DROPOFF')) return 4
+                            if (u.includes('PICKED') || u.includes('IN_TRANSIT') || u.includes('IN TRANSIT') || u.includes('ON_WAY') || u.includes('ON WAY') || u.includes('OUT_FOR_DELIVERY') || u.includes('DELAYED') || u.includes('DELIVERY TIME UPDATED')) return 3
+                            if (u.includes('WAITING FOR ASSIGNED') || u === 'NEW') return 1
+                            if (u.includes('AT RESTAURANT') || u.includes('AT_RESTAURANT') || u.includes('AT_PICKUP') || u.includes('ASSIGNED') || u.includes('ACCEPTED')) return 2
+                            return 1
+                        }
+                        const finalPartnerStatus = getWhRank(rawStatus) >= getWhRank(prevPartnerMeta.courierStatus)
+                            ? (rawStatus || prevPartnerMeta.courierStatus || null)
+                            : prevPartnerMeta.courierStatus
+                        const finalPartnerTracking = trackingUrl || prevPartnerMeta.trackingUrl || null
+                        const finalPartnerFee = deliveryFee || prevPartnerMeta.deliveryFee || null
+                        const finalPartnerAwb = courierOrderId || prevPartnerMeta.courierOrderId || null
+                        const finalPartnerCompany = courierCompany || prevPartnerMeta.courierCompany || 'Partener Livrare'
+                        const finalIsDelivered = isDeliveredEvent || Boolean(prevPartnerMeta.realDeliveredAt) || getWhRank(finalPartnerStatus) >= 5
                         if (matchedRestId) {
                             await supabase.from('platform_sales').upsert([{
                                 restaurant_id: matchedRestId,
@@ -1180,30 +1207,30 @@ app.post(['/api/webhooks/iiko', '/api/webhooks/iiko/*'], async (req, res) => {
                                     _order_meta: {
                                         isPartnerMetaOnly: true,
                                         cityUnverified: matchingRows.length === 0,
-                                        orderNumber: refNum || null,
+                                        orderNumber: refNum || prevPartnerMeta.orderNumber || null,
                                         externalOrderId: refId || null,
-                                        status: isDeliveredEvent ? 'Delivered' : (rawStatus || null),
-                                        stage: mappedStage,
-                                        courierStatus: rawStatus || null,
-                                        trackingUrl: trackingUrl || null,
-                                        courierOrderId: courierOrderId || null,
-                                        deliveryFee: deliveryFee || null,
+                                        status: finalIsDelivered ? 'Delivered' : (finalPartnerStatus || null),
+                                        stage: finalIsDelivered ? 'Delivered' : mappedStage,
+                                        courierStatus: finalPartnerStatus,
+                                        trackingUrl: finalPartnerTracking,
+                                        courierOrderId: finalPartnerAwb,
+                                        deliveryFee: finalPartnerFee,
                                         courier: {
-                                            name: courierCompany ? `Curier ${courierCompany}` : 'Curier Partener',
-                                            company: courierCompany || 'Partener Livrare',
-                                            awb: courierOrderId || null,
-                                            orderId: courierOrderId || null,
-                                            deliveryFee: deliveryFee || null,
-                                            trackingUrl: trackingUrl || null,
-                                            status: rawStatus || null
+                                            name: prevPartnerMeta.courierName || (finalPartnerCompany ? `Curier ${finalPartnerCompany}` : 'Curier Partener'),
+                                            company: finalPartnerCompany,
+                                            awb: finalPartnerAwb,
+                                            orderId: finalPartnerAwb,
+                                            deliveryFee: finalPartnerFee,
+                                            trackingUrl: finalPartnerTracking,
+                                            status: finalPartnerStatus
                                         },
                                         timings: {
                                             whenCookingCompleted: cookTs || null,
-                                            whenSended: sendTs || (isPickedUpEvent ? (prevPartnerTimings.whenSended || nowIso) : (prevPartnerTimings.whenSended || null)),
-                                            whenArrivedAtCustomer: isAtCustomerEvent ? nowIso : (prevPartnerTimings.whenArrivedAtCustomer || null),
-                                            realDeliveredAt: delivTs || (isDeliveredEvent ? nowIso : (prevPartnerTimings.realDeliveredAt || null)),
-                                            whenDelivered: delivTs || (isDeliveredEvent ? nowIso : (prevPartnerTimings.realDeliveredAt || null)),
-                                            whenClosed: delivTs || (isDeliveredEvent ? nowIso : (prevPartnerTimings.realDeliveredAt || null))
+                                            whenSended: sendTs || (isPickedUpEvent ? (prevPartnerMeta.whenSended || nowIso) : (prevPartnerMeta.whenSended || null)),
+                                            whenArrivedAtCustomer: isAtCustomerEvent ? nowIso : (prevPartnerMeta.whenArrivedAtCustomer || null),
+                                            realDeliveredAt: delivTs || (isDeliveredEvent ? nowIso : (prevPartnerMeta.realDeliveredAt || null)),
+                                            whenDelivered: delivTs || (isDeliveredEvent ? nowIso : (prevPartnerMeta.realDeliveredAt || null)),
+                                            whenClosed: delivTs || (isDeliveredEvent ? nowIso : (prevPartnerMeta.realDeliveredAt || null))
                                         }
                                     }
                                 }]
@@ -3998,7 +4025,8 @@ app.get('/api/dispatch/live', async (req, res) => {
             if (!u) return 0
             if (u.includes('DELIVERED') || u.includes('DROPPED') || u.includes('DROP_OFF') || u.includes('DROPOFF') || u.includes('COMPLETED') || u.includes('CANCEL')) return 5
             if (u.includes('AT CUSTOMER') || u.includes('AT_CUSTOMER') || u.includes('ARRIVED') || u.includes('AT_DROPOFF')) return 4
-            if (u.includes('PICKED') || u.includes('IN_TRANSIT') || u.includes('IN TRANSIT') || u.includes('ON_WAY') || u.includes('ON WAY') || u.includes('OUT_FOR_DELIVERY') || u.includes('DELAYED')) return 3
+            if (u.includes('PICKED') || u.includes('IN_TRANSIT') || u.includes('IN TRANSIT') || u.includes('ON_WAY') || u.includes('ON WAY') || u.includes('OUT_FOR_DELIVERY') || u.includes('DELAYED') || u.includes('DELIVERY TIME UPDATED')) return 3
+            if (u.includes('WAITING FOR ASSIGNED') || u === 'NEW') return 1
             if (u.includes('AT RESTAURANT') || u.includes('AT_RESTAURANT') || u.includes('AT_PICKUP') || u.includes('ASSIGNED') || u.includes('ACCEPTED')) return 2
             return 1
         }
@@ -4068,9 +4096,10 @@ app.get('/api/dispatch/live', async (req, res) => {
             const cStatusUpper = String(prev.courierStatus || '').toUpperCase()
             const isCourierDelivered = Boolean(prev.courierDelivTs || cStatusUpper.includes('DELIVERED') || cStatusUpper.includes('DROPPED') || cStatusUpper.includes('DROP_OFF') || cStatusUpper.includes('DROPOFF') || cStatusUpper.includes('COMPLETED'))
             const isCourierCancelled = Boolean(cStatusUpper.includes('CANCEL'))
-            const isCourierWaitingAtRest = Boolean(!isCourierDelivered && !isCourierCancelled && (cStatusUpper.includes('AT RESTAURANT') || cStatusUpper.includes('AT_RESTAURANT') || cStatusUpper.includes('AT_PICKUP') || cStatusUpper.includes('ASSIGNED') || cStatusUpper.includes('ACCEPTED')))
-            const isCourierOnWayActive = Boolean(!isCourierDelivered && !isCourierCancelled && (prev.courierSendTs || cStatusUpper.includes('PICKED') || cStatusUpper.includes('AT CUSTOMER') || cStatusUpper.includes('AT_CUSTOMER') || cStatusUpper.includes('ARRIVED') || cStatusUpper.includes('AT_DROPOFF') || cStatusUpper.includes('IN_TRANSIT') || cStatusUpper.includes('IN TRANSIT') || cStatusUpper.includes('ON_WAY') || cStatusUpper.includes('ON WAY') || cStatusUpper.includes('OUT_FOR_DELIVERY') || cStatusUpper.includes('DELAYED')))
-            const isCourierInfoOnly = Boolean(!isCourierDelivered && !isCourierCancelled && !isCourierOnWayActive && !isCourierWaitingAtRest && (cStatusUpper.includes('INFO_RECEIVED') || cStatusUpper.includes('CREATED') || cStatusUpper.includes('PENDING')))
+            const isWaitingAssign = cStatusUpper.includes('WAITING FOR ASSIGNED') || cStatusUpper === 'NEW'
+            const isCourierWaitingAtRest = Boolean(!isCourierDelivered && !isCourierCancelled && !isWaitingAssign && (cStatusUpper.includes('AT RESTAURANT') || cStatusUpper.includes('AT_RESTAURANT') || cStatusUpper.includes('AT_PICKUP') || cStatusUpper.includes('ASSIGNED') || cStatusUpper.includes('ACCEPTED')))
+            const isCourierOnWayActive = Boolean(!isCourierDelivered && !isCourierCancelled && (prev.courierSendTs || cStatusUpper.includes('PICKED') || cStatusUpper.includes('AT CUSTOMER') || cStatusUpper.includes('AT_CUSTOMER') || cStatusUpper.includes('ARRIVED') || cStatusUpper.includes('AT_DROPOFF') || cStatusUpper.includes('IN_TRANSIT') || cStatusUpper.includes('IN TRANSIT') || cStatusUpper.includes('ON_WAY') || cStatusUpper.includes('ON WAY') || cStatusUpper.includes('OUT_FOR_DELIVERY') || cStatusUpper.includes('DELAYED') || cStatusUpper.includes('DELIVERY TIME UPDATED')))
+            const isCourierInfoOnly = Boolean(!isCourierDelivered && !isCourierCancelled && !isCourierOnWayActive && !isCourierWaitingAtRest && (isWaitingAssign || cStatusUpper.includes('INFO_RECEIVED') || cStatusUpper.includes('CREATED') || cStatusUpper.includes('PENDING')))
 
             prev.timings = {
                 whenCreated: toBucharestTsStr(prev.timings.whenCreated || curTimings.whenCreated || null),
@@ -4304,14 +4333,18 @@ app.get('/api/dispatch/live', async (req, res) => {
 
             const effectiveTSended = (tSended && tDelivered && tSended.getTime() > tDelivered.getTime() + 120000) ? null : tSended
             const tCompleteBefore = parseIikoTs(rawTimings.completeBefore)
-            const isScheduledFuture = Boolean(isPreOrder || (tCreated && tCompleteBefore && (tCompleteBefore.getTime() - tCreated.getTime()) > 105 * 60000))
-            const realCookMin = (cookStartTs && tCooked) ? Math.max(1, Math.round((tCooked - cookStartTs) / 60000)) : null
+            const isScheduledFuture = Boolean(isPreOrder || (tCreated && tCompleteBefore && (tCompleteBefore.getTime() - tCreated.getTime()) >= 90 * 60000))
+            const rawCookMin = (cookStartTs && tCooked) ? Math.max(1, Math.round((tCooked - cookStartTs) / 60000)) : null
+            const realCookMin = (rawCookMin !== null && isScheduledFuture && rawCookMin > 90) ? 0 : rawCookMin
             const rawWaitMin = (!isInRestaurant && tCooked && effectiveTSended && effectiveTSended.getTime() >= tCooked.getTime()) ? Math.max(0, Math.round((effectiveTSended - tCooked) / 60000)) : null
             const realWaitMin = (rawWaitMin !== null && isScheduledFuture && rawWaitMin > 90 && (!tCompleteBefore || effectiveTSended.getTime() <= tCompleteBefore.getTime() + 15 * 60000))
                 ? 0
                 : rawWaitMin
             const realDelivMin = (!isInRestaurant && effectiveTSended && tDelivered && tDelivered.getTime() >= effectiveTSended.getTime()) ? Math.max(0, Math.round((tDelivered - effectiveTSended) / 60000)) : null
-            const realTotalMin = (cookStartTs && tDelivered) ? Math.max(1, Math.round((tDelivered - cookStartTs) / 60000)) : null
+            const rawTotalMin = (cookStartTs && tDelivered) ? Math.max(1, Math.round((tDelivered - cookStartTs) / 60000)) : null
+            const realTotalMin = (rawTotalMin !== null && isScheduledFuture && realCookMin === 0 && rawTotalMin > 90)
+                ? ((realWaitMin || 0) + (realDelivMin || 0))
+                : rawTotalMin
             const isClosedAtHandoff = Boolean(
                 !isInRestaurant &&
                 !rawTimings.realDeliveredAt &&

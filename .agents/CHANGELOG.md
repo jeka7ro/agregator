@@ -1,5 +1,14 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-09 17:00 — Păstrare `Live ↗` tracking & `deliveryFee` pe Wolt Drive (multi-status) + Gardă Pre-comenzi Casierie (`#28256`/`#28257`)
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Păstrare `trackingUrl`, `deliveryFee`, `courierOrderId` și rang monotonic de status pe webhook-urile partener ([api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js), [api-server.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/api-server.js)):** după ce Valentin a activat pe `08.12` toate statusurile pe Wolt Drive (`START PICKED UP → DELIVERY TIME UPDATED → COURIER AT CUSTOMER → ORDER DELIVERED / DROPOFF COMPLETED`), mesajele ulterioare nu mai repetă `order_traking_url` și `delivery_fee`. Upsert-ul `wh_YYYY-MM-DD_<uuid>` și lookup-ul exact (`order_id.eq.wh_...`) păstrează acum `trackingUrl`, `deliveryFee`, `awb` și nu mai retrogradează statusul livrat; adăugat suport explicit pentru `DELIVERY TIME UPDATED` (activ `on_way`, rang 3) și `WAITING FOR ASSIGNED` / `NEW` (rang 1, nu fals `ASSIGNED`).
+  - **Gardă completă Pre-comenzi Casierie (`#28256` BUC CORA `136m`, `#28257` CLUJ `102m`):** coborât pragul `isScheduledFuture` la `>= 90m` (`completeBefore - whenCreated`) și protejat `realCookMin` / `realTotalMin` când bonul pre-comandat a fost tipărit devreme pe casă, eliminând anomalia Vector 2 din auditul de 8 vectori păstrând coerența matematică Vector 8.
+- **Fișiere:** `netlify/functions/api.js`, `workers/src/api-server.js`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** `node --check` OK; `node --test` (`4/4 PASS`); `npm run build` OK; `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
 ### 2026-12-08 17:55 — Alerte STOP Private pe Telegram per Utilizator (`@GetAppFoodAlertsBot`, filtrare strictă pe oraș/brand)
 - **Autor:** Antigravity
 - **Ce s-a făcut:**
