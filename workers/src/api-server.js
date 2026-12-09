@@ -3162,7 +3162,7 @@ app.get('/api/sales/executive-summary', async (req, res) => {
         }
 
         const getPhysicalLocationLabel = (restObj, fallbackCity = '') => {
-            const combined = `${restObj?.name || ''} ${restObj?.city || ''} ${restObj?.address || ''} ${fallbackCity || ''}`.toUpperCase()
+            const combined = `${restObj?.name || ''} ${restObj?.city || ''} ${restObj?.address || ''} ${restObj?.brands?.name || ''} ${fallbackCity || ''}`.toUpperCase()
             if (combined.includes('CEAIKOVSKI') || combined.includes('BUCURESTI-04')) return 'BUC CEAIKOVSKI'
             if (combined.includes('CORA') || combined.includes('MANIU') || combined.includes('MILITARI') || combined.includes('BUCURESTI-03')) return 'BUC CORA'
             if (combined.includes('UNIRII') || combined.includes('HALELOR') || combined.includes('BUCURESTI-02')) return 'BUC UNIRII'
@@ -3170,6 +3170,20 @@ app.get('/api/sales/executive-summary', async (req, res) => {
             if (combined.includes('BERCENI')) return 'BUC BERCENI'
             if (combined.includes('IASI#2') || combined.includes('IASI-02') || combined.includes('VLADIMIRESCU')) return 'IASI#2'
             if (combined.includes('IASI#1') || combined.includes('IASI-01') || combined.includes('VOIEVOZILOR') || combined.includes('VOEVOZILOR')) return 'IASI#1'
+            if (combined.includes('CONSTANTA') || combined.includes('CONSTANȚA')) {
+                if (combined.includes('POKI') || combined.includes('WOKI') || combined.includes('IKURA') || combined.includes('CRUNCH') || combined.includes('SMASH') || combined.includes('CITY PARK') || combined.includes('LAPUSNEANU') || combined.includes('LĂPUȘNEANU')) {
+                    return 'CONSTANTA CITY PARK'
+                }
+                return 'CONSTANTA TOMIS'
+            }
+            if (combined.includes('CLUJ')) {
+                if (combined.includes('SMASH') || combined.includes('CRUNCH') || combined.includes('VIVO') || combined.includes('AVRAM IANCU')) return 'CLUJ VIVO'
+                return 'CLUJ-NAPOCA'
+            }
+            if (combined.includes('ORADEA')) {
+                if (combined.includes('NUFARULUI') || combined.includes('NUFĂRULUI') || combined.includes('POKI') || combined.includes('WOKI') || combined.includes('LOVE')) return 'ORADEA NUFARULUI'
+                return 'ORADEA LOTUS'
+            }
             if (combined.includes('BALOTESTI') || combined.includes('BALOTEȘTI')) return 'BALOTESTI'
             if (combined.includes('MURES') || combined.includes('MUREȘ')) return 'TARGU MURES'
             return getCanonicalCity(restObj?.city || restObj?.name || fallbackCity || '') || 'ALTE ORASE'
@@ -4826,9 +4840,9 @@ app.get('/api/dispatch/live', async (req, res) => {
         try {
             let stopQuery = supabase
                 .from('stop_events')
-                .select('*, restaurants(name, city, brand_id, brands(name))')
+                .select('*, restaurants(name, city, brand_id, is_active, glovo_url, wolt_url, bolt_url, brands(name))')
                 .order('stopped_at', { ascending: false })
-                .limit(30)
+                .limit(100)
 
             if (periodInfo.startDate) {
                 stopQuery = stopQuery.gte('stopped_at', periodInfo.startDate)
@@ -4883,10 +4897,11 @@ app.get('/api/dispatch/live', async (req, res) => {
         const stopAuditLog = (dbStops || [])
             .filter(s => {
                 if (!s.stopped_at) return false
-                const rObj = s.restaurants || restMap[s.restaurant_id] || null
+                const rObj = restMap[s.restaurant_id] || s.restaurants || null
                 if (rObj && rObj.is_active === false) return false
                 const platKey = String(s.platform || '').toLowerCase()
-                if (rObj && ['glovo', 'wolt', 'bolt'].includes(platKey) && !rObj[`${platKey}_url`]) return false
+                const platUrl = rObj?.[`${platKey}_url`] ?? s.restaurants?.[`${platKey}_url`]
+                if (rObj && ['glovo', 'wolt', 'bolt'].includes(platKey) && platUrl === null) return false
                 if (periodInfo.startDate && new Date(s.stopped_at) < new Date(periodInfo.startDate)) return false
                 if (periodInfo.endDate && periodFilter !== 'today' && new Date(s.stopped_at) > new Date(periodInfo.endDate)) return false
                 return true
@@ -5145,7 +5160,7 @@ app.get('/api/stop-events', async (req, res) => {
         const { restaurantId, platform } = req.query
         let query = supabase
             .from('stop_events')
-            .select('*, restaurants(name, city, revenue_per_hour, glovo_url, wolt_url, bolt_url)')
+            .select('*, restaurants(name, city, revenue_per_hour, glovo_url, wolt_url, bolt_url, brands(name))')
             .order('stopped_at', { ascending: false })
             .limit(limit)
 
@@ -5172,7 +5187,11 @@ app.get('/api/stop-events', async (req, res) => {
 
         const slimEvents = (list) => list.map(ev => ({
             ...ev,
-            restaurants: ev.restaurants ? { name: ev.restaurants.name, city: ev.restaurants.city } : null
+            restaurants: ev.restaurants ? {
+                name: ev.restaurants.name,
+                city: ev.restaurants.city,
+                brand: ev.restaurants.brands?.name || ev.restaurants.brand || null
+            } : null
         }))
         const isSlim = req.query.slim === '1'
 

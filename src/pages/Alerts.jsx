@@ -4,11 +4,12 @@ import { useLiveChecks } from '../hooks/useLiveChecks'
 import { useTheme } from '../lib/ThemeContext'
 import { useLanguage } from '../lib/LanguageContext'
 import { useAuth } from '../lib/AuthContext'
-import { AlertOctagon, TrendingDown, Clock, ExternalLink, Loader2, AlertCircle, CheckCircle2, X, Check } from 'lucide-react'
+import { AlertOctagon, TrendingDown, Clock, ExternalLink, Loader2, AlertCircle, CheckCircle2, X, Check, Download, Calendar } from 'lucide-react'
 import BrandAvatar, { cleanRestaurantName, getBrandInfo } from '../components/BrandAvatar'
 import PlatformLogo from '../components/PlatformLogo'
 import { getApiUrl } from '../lib/api'
 import { getCanonicalCity, getRestaurantWorkingHoursStatus } from '../lib/orderUtils'
+import { exportSheetsToExcel } from '../lib/excelExport'
 
 const HOURLY_LOSS_RATE = 50 // 50 RON per hour fallback if restaurant metadata is missing
 
@@ -54,6 +55,9 @@ export default function Alerts() {
   }, [])
 
   const [activeTab, setActiveTab] = useState('active') // 'active' | 'resolved'
+  const [historyPeriod, setHistoryPeriod] = useState('7d') // 'today' | 'yesterday' | '7d' | 'month' | 'all'
+  const [dbStopEvents, setDbStopEvents] = useState([])
+  const [loadingHistory, setLoadingHistory] = useState(true)
   const [resolvedIncidentIds, setResolvedIncidentIds] = useState(() => {
     try {
       const saved = localStorage.getItem('resolved_incident_ids')
@@ -62,14 +66,21 @@ export default function Alerts() {
       return []
     }
   })
-  const [resolvedHistory, setResolvedHistory] = useState(() => {
+
+  const fetchStopHistory = async () => {
+    setLoadingHistory(true)
     try {
-      const saved = localStorage.getItem('resolved_incidents_history')
-      return saved ? JSON.parse(saved) : []
-    } catch {
-      return []
-    }
-  })
+      const res = await fetch(getApiUrl('/api/stop-events?limit=250'))
+      const data = await res.json().catch(() => ({}))
+      const list = Array.isArray(data?.events) ? data.events : (Array.isArray(data?.stop_events) ? data.stop_events : [])
+      setDbStopEvents(list)
+    } catch (_) {}
+    setLoadingHistory(false)
+  }
+
+  useEffect(() => {
+    fetchStopHistory()
+  }, [])
 
   // Modal resolving state
   const [resolvingIncident, setResolvingIncident] = useState(null)
@@ -80,22 +91,109 @@ export default function Alerts() {
     localStorage.setItem('resolved_incident_ids', JSON.stringify(resolvedIncidentIds))
   }, [resolvedIncidentIds])
 
-  useEffect(() => {
-    localStorage.setItem('resolved_incidents_history', JSON.stringify(resolvedHistory))
-  }, [resolvedHistory])
+  const restByIdMap = useMemo(() => {
+    const m = new Map()
+    for (const r of (restaurants || [])) m.set(r.id, r)
+    return m
+  }, [restaurants])
 
-  const scopedResolvedHistory = useMemo(() => {
-    if (!hasScopeRestrictions) return resolvedHistory
-    return (resolvedHistory || []).filter(item => {
-      const city = item.city || item.restaurant?.city || item.restaurant?.name || ''
-      if (city && !canAccessCity(getCanonicalCity(city) || city)) return false
-      if (item.restaurant) {
-        const b = getBrandInfo(item.restaurant)?.name
-        if (b && !canAccessBrand(b)) return false
+  const scopedStopHistory = useMemo(() => {
+    const roDayStr = (d) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Bucharest' }).format(d)
+    const now = new Date()
+    const todayRo = roDayStr(now)
+    const yesterdayRo = roDayStr(new Date(now.getTime() - 86400000))
+    const weekAgoRo = roDayStr(new Date(now.getTime() - 6 * 86400000))
+    const monthPrefix = todayRo.slice(0, 7)
+
+    const seenKeys = new Set()
+    const out = []
+
+    for (const ev of (dbStopEvents || [])) {
+      if (!ev?.stopped_at) continue
+      const restObj = restByIdMap.get(ev.restaurant_id) || {
+        id: ev.restaurant_id,
+        name: ev.restaurants?.name || ev.restaurant_name || 'Restaurant',
+        city: ev.restaurants?.city || ev.city || '',
+        brand: ev.restaurants?.brand || ev.restaurants?.brands?.name || ''
       }
-      return true
-    })
-  }, [resolvedHistory, hasScopeRestrictions, canAccessCity, canAccessBrand])
+      const canonCity = getCanonicalCity(restObj.city || restObj.name || '')
+      const brandName = restObj.brand || restObj.brands?.name || getBrandInfo(restObj)?.name || ''
+
+      if (hasScopeRestrictions) {
+        if (canonCity && !canAccessCity(canonCity)) continue
+        if (brandName && !canAccessBrand(brandName)) continue
+      }
+      if (filterBrand !== 'all' && brandName.toLowerCase() !== filterBrand.toLowerCase()) continue
+      if (filterCity !== 'all' && canonCity !== getCanonicalCity(filterCity)) continue
+
+      const stoppedDate = new Date(ev.stopped_at)
+      if (isNaN(stoppedDate.getTime())) continue
+      const evRoDay = roDayStr(stoppedDate)
+
+      if (historyPeriod === 'today' && evRoDay !== todayRo) continue
+      if (historyPeriod === 'yesterday' && evRoDay !== yesterdayRo) continue
+      if (historyPeriod === '7d' && evRoDay < weekAgoRo) continue
+      if (historyPeriod === 'month' && !evRoDay.startsWith(monthPrefix)) continue
+
+      const dedupeKey = `${canonCity}|${brandName.toLowerCase()}|${String(ev.platform || '').toLowerCase()}|${String(ev.stopped_at).slice(0, 16)}`
+      if (seenKeys.has(dedupeKey)) continue
+      seenKeys.add(dedupeKey)
+
+      const durMins = Number(ev.duration_minutes) || (
+        ev.resumed_at
+          ? Math.max(1, Math.round((new Date(ev.resumed_at).getTime() - stoppedDate.getTime()) / 60000))
+          : Math.max(1, Math.round((Date.now() - stoppedDate.getTime()) / 60000))
+      )
+      const rate = Number(restObj.revenue_per_hour) || HOURLY_LOSS_RATE
+      const estLoss = Number(ev.estimated_loss_amount) > 0
+        ? Number(ev.estimated_loss_amount)
+        : Number(((durMins / 60) * rate).toFixed(2))
+
+      out.push({
+        id: ev.id,
+        key: `${ev.id || ev.restaurant_id}-${ev.platform}-${ev.stopped_at}`,
+        restaurant: restObj,
+        restaurantName: cleanRestaurantName(restObj.name || ''),
+        brandName,
+        city: canonCity || restObj.city || '',
+        platform: String(ev.platform || '').toLowerCase(),
+        stoppedAt: ev.stopped_at,
+        resumedAt: ev.resumed_at || null,
+        isResolved: Boolean(ev.resumed_at),
+        reason: ev.reason || t('alerts.default_diagnostic'),
+        durationMinutes: durMins,
+        estimatedLoss: estLoss
+      })
+    }
+    return out
+  }, [dbStopEvents, restByIdMap, hasScopeRestrictions, canAccessCity, canAccessBrand, filterBrand, filterCity, historyPeriod, t])
+
+  const historySummary = useMemo(() => {
+    const totalCount = scopedStopHistory.length
+    const totalDowntime = scopedStopHistory.reduce((acc, s) => acc + (s.durationMinutes || 0), 0)
+    const totalLoss = scopedStopHistory.reduce((acc, s) => acc + (s.estimatedLoss || 0), 0)
+    return { totalCount, totalDowntime, totalLoss }
+  }, [scopedStopHistory])
+
+  const handleExportHistoryExcel = async () => {
+    const tr = (ro, en, ru) => (language === 'ru' ? ru : language === 'en' ? en : ro)
+    const rows = scopedStopHistory.map((item, i) => ({
+      '#': i + 1,
+      [tr('Oraș', 'City', 'Город')]: item.city,
+      [tr('Restaurant', 'Restaurant', 'Точка')]: item.restaurantName,
+      [tr('Brand', 'Brand', 'Бренд')]: item.brandName,
+      [tr('Platformă', 'Platform', 'Платформа')]: item.platform.toUpperCase(),
+      [tr('Început STOP (RO)', 'STOP Start (RO)', 'Начало СТОПа (RO)')]: formatDateTime(item.stoppedAt),
+      [tr('Revenit Online (RO)', 'Resumed Online (RO)', 'Возврат Онлайн (RO)')]: item.resumedAt ? formatDateTime(item.resumedAt) : tr('Activ acum', 'Active now', 'Активен сейчас'),
+      [tr('Durată (min)', 'Duration (min)', 'Длительность (мин)')]: item.durationMinutes,
+      [tr('Pierdere Est. (RON)', 'Est. Loss (RON)', 'Оценка потерь (RON)')]: Math.round(item.estimatedLoss),
+      [tr('Motiv', 'Reason', 'Причина')]: item.reason
+    }))
+    await exportSheetsToExcel(
+      [{ name: tr('Raport Stopuri', 'Stops Report', 'Отчет Стопы'), rows }],
+      `getapp-stopuri-${historyPeriod}-${new Date().toISOString().slice(0, 10)}.xlsx`
+    )
+  }
 
   // Compute alerts
   const alertsData = useMemo(() => {
@@ -176,18 +274,10 @@ export default function Alerts() {
         }).catch(() => null)
       }
 
-      const resolvedItem = {
-        ...resolvingIncident,
-        resolvedAt: now,
-        resolvedReason: resolveReason || 'Rezolvat din interfață',
-        finalDuration: resolvingIncident.downtime,
-        finalLoss: resolvingIncident.estimatedLoss
-      }
-
       setResolvedIncidentIds(prev => [...prev, alertKey])
-      setResolvedHistory(prev => [resolvedItem, ...prev.slice(0, 49)])
       setResolvingIncident(null)
       setResolveReason('')
+      fetchStopHistory()
     } catch (err) {
       console.error('Error resolving incident:', err)
     } finally {
@@ -214,10 +304,21 @@ export default function Alerts() {
   const formatDateTime = (iso) => {
     if (!iso) return '—'
     return new Date(iso).toLocaleString(localeCode, {
+      timeZone: 'Europe/Bucharest',
       day: '2-digit', month: '2-digit',
       hour: '2-digit', minute: '2-digit'
     })
   }
+  const formatTimeOnly = (iso) => {
+    if (!iso) return '—'
+    return new Date(iso).toLocaleTimeString(localeCode, {
+      timeZone: 'Europe/Bucharest',
+      hour: '2-digit', minute: '2-digit'
+    })
+  }
+  const kpiLoss = activeTab === 'resolved' ? historySummary.totalLoss : alertsData.totalEstimatedLoss
+  const kpiCount = activeTab === 'resolved' ? historySummary.totalCount : alertsData.activeAlerts.length
+  const kpiDowntime = activeTab === 'resolved' ? historySummary.totalDowntime : alertsData.totalDowntimeMinutes
 
   return (
     <div className="flex flex-col h-full w-full space-y-3.5 pb-6">
@@ -268,7 +369,7 @@ export default function Alerts() {
             </div>
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums leading-tight text-rose-600 dark:text-rose-400">
-            {formatMoney(alertsData.totalEstimatedLoss)}
+            {formatMoney(kpiLoss)}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
             {t('alerts.loss_card_desc')}
@@ -281,14 +382,16 @@ export default function Alerts() {
         }`}>
           <div className="flex items-center justify-between mb-1">
             <h3 className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
-              {t('alerts.incidents_card_title')}
+              {activeTab === 'resolved'
+                ? (language === 'ru' ? 'Стопы за период' : language === 'en' ? 'Stops in Period' : 'Stopuri în Perioadă')
+                : t('alerts.incidents_card_title')}
             </h3>
             <div className="w-7 h-7 rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <AlertOctagon size={14} />
             </div>
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums leading-tight text-slate-900 dark:text-white">
-            {alertsData.activeAlerts.length}
+            {kpiCount}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
             {t('alerts.incidents_card_desc')}
@@ -308,7 +411,7 @@ export default function Alerts() {
             </div>
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums leading-tight text-slate-900 dark:text-white">
-            {formatTime(alertsData.totalDowntimeMinutes)}
+            {formatTime(kpiDowntime)}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
             {t('alerts.downtime_card_desc')}
@@ -346,17 +449,50 @@ export default function Alerts() {
               onClick={() => setActiveTab('resolved')}
               className={`apple-segment !h-[26px] ${activeTab === 'resolved' ? 'apple-segment-active' : ''}`}
             >
-              <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400" />
-              <span>{t('alerts.resolved_tab')}</span>
+              <Calendar size={13} className="text-emerald-600 dark:text-emerald-400" />
+              <span>{language === 'ru' ? 'Отчет и история стопов' : language === 'en' ? 'Stops Report & History' : 'Raport & Istoric Stopuri'}</span>
               <span className="px-1.5 rounded-full text-[10.5px] font-semibold tabular-nums bg-black/[0.06] dark:bg-white/12 text-slate-600 dark:text-slate-300">
-                {scopedResolvedHistory.length}
+                {scopedStopHistory.length}
               </span>
             </button>
           </div>
 
-          <span className="text-[11.5px] font-medium text-[#636366] dark:text-[#AEAEB2] hidden sm:inline-block">
-            {t('alerts.table_badge')}
-          </span>
+          {activeTab === 'resolved' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" className="apple-segmented">
+                {[
+                  { id: 'today', ro: 'Azi', en: 'Today', ru: 'Сегодня' },
+                  { id: 'yesterday', ro: 'Ieri', en: 'Yesterday', ru: 'Вчера' },
+                  { id: '7d', ro: '7 Zile', en: '7 Days', ru: '7 дней' },
+                  { id: 'month', ro: 'Lună', en: 'Month', ru: 'Месяц' },
+                  { id: 'all', ro: 'Toate', en: 'All', ru: 'Все' }
+                ].map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setHistoryPeriod(p.id)}
+                    className={`apple-segment !h-[24px] !px-2.5 !text-[11px] ${historyPeriod === p.id ? 'apple-segment-active' : ''}`}
+                  >
+                    {language === 'ru' ? p.ru : language === 'en' ? p.en : p.ro}
+                  </button>
+                ))}
+              </div>
+              {scopedStopHistory.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportHistoryExcel}
+                  className="apple-btn-secondary !h-[28px] !px-2.5 !text-[11px]"
+                >
+                  <Download size={12} />
+                  <span>Excel</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <span className="text-[11.5px] font-medium text-[#636366] dark:text-[#AEAEB2] hidden sm:inline-block">
+              {t('alerts.table_badge')}
+            </span>
+          )}
         </div>
         
         {/* CONTENT AREA: Apple System Status Empty State when 0 rows, otherwise Finder Table */}
@@ -383,35 +519,41 @@ export default function Alerts() {
                   {language === 'ru' ? 'активных точек · 100% онлайн' : language === 'en' ? 'active locations · 100% online' : 'locații active · 100% online'}
                 </span>
               </span>
-              {scopedResolvedHistory.length > 0 && (
+              {scopedStopHistory.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setActiveTab('resolved')}
                   className="apple-btn-secondary !h-7 !text-[11.5px]"
                 >
-                  <span>{t('alerts.resolved_tab')} ({scopedResolvedHistory.length})</span>
+                  <span>
+                    {language === 'ru' ? 'Отчет и история стопов' : language === 'en' ? 'Stops Report & History' : 'Raport & Istoric Stopuri'} ({scopedStopHistory.length})
+                  </span>
                 </button>
               )}
             </div>
           </div>
-        ) : activeTab === 'resolved' && scopedResolvedHistory.length === 0 ? (
+        ) : activeTab === 'resolved' && loadingHistory && scopedStopHistory.length === 0 ? (
+          <div className="px-6 py-12 flex items-center justify-center">
+            <Loader2 className="animate-spin text-emerald-600" size={24} />
+          </div>
+        ) : activeTab === 'resolved' && scopedStopHistory.length === 0 ? (
           <div className="px-6 py-12 flex flex-col items-center justify-center text-center">
             <div className="w-11 h-11 rounded-2xl bg-[#047857]/10 border border-[#047857]/20 text-[#047857] dark:text-[#10B981] flex items-center justify-center mb-3">
-              <Clock size={20} />
+              <CheckCircle2 size={20} />
             </div>
             <h3 className="text-[14px] font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
               {language === 'ru'
-                ? 'История решенных инцидентов пуста'
+                ? 'За выбранный период стопов не зафиксировано'
                 : language === 'en'
-                  ? 'No resolved incidents recorded'
-                  : 'Nu există incidente rezolvate în istoric'}
+                  ? 'No stops recorded for this period'
+                  : 'Nu s-au înregistrat stopuri în perioada selectată'}
             </h3>
             <p className="text-[12px] text-[#636366] dark:text-[#AEAEB2] mt-1">
               {language === 'ru'
-                ? 'Все закрытые остановки и восстановленные каналы будут сохраняться здесь.'
+                ? 'Переключите период («Вчера», «7 дней», «Месяц», «Все»), чтобы посмотреть историю.'
                 : language === 'en'
-                  ? 'Resolved outages and restored platform channels will appear here.'
-                  : 'Toate opririle rezolvate și canalele restaurate vor apărea aici.'}
+                  ? 'Switch period (Yesterday, 7 Days, Month, All) to inspect historical stops.'
+                  : 'Schimbă perioada (Ieri, 7 Zile, Lună, Toate) pentru a vedea istoricul complet.'}
             </p>
           </div>
         ) : (
@@ -505,53 +647,62 @@ export default function Alerts() {
                 )
               })}
 
-              {/* RESOLVED TAB ROWS */}
-              {activeTab === 'resolved' && scopedResolvedHistory.map((item, idx) => {
-                const cleanedName = cleanRestaurantName(item.restaurant?.name || '')
-                return (
-                  <tr key={`${item.key}-${idx}`}>
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2.5">
-                        <BrandAvatar brand={item.restaurant} size={28} className="rounded-full shrink-0" />
-                        <div>
-                          <div className="font-semibold text-[13px] text-slate-900 dark:text-white leading-tight">
-                            {cleanedName}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">{item.city}</div>
+              {/* HISTORY / STOPS REPORT TAB ROWS (REAL SUPABASE stop_events) */}
+              {activeTab === 'resolved' && scopedStopHistory.map((item, idx) => (
+                <tr key={`${item.key}-${idx}`}>
+                  <td className="px-4 py-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <BrandAvatar brand={item.restaurant} size={28} className="rounded-full shrink-0" />
+                      <div>
+                        <div className="font-semibold text-[13px] text-slate-900 dark:text-white leading-tight">
+                          {item.restaurantName}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {item.city}{item.brandName ? ` · ${item.brandName}` : ''}
                         </div>
                       </div>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <PlatformLogo platform={item.platform} size={17} />
-                        <span className="text-[13px] font-semibold capitalize text-slate-800 dark:text-slate-200">{item.platform}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div className="text-[12px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                        <CheckCircle2 size={13} />
-                        <span>{t('alerts.resolved_at')} {formatDateTime(item.resolvedAt)}</span>
-                      </div>
-                      {item.resolvedReason && (
-                        <div className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5 italic">
-                          „{item.resolvedReason}”
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-[13px] font-semibold tabular-nums text-slate-700 dark:text-slate-300">
-                      {formatTime(item.finalDuration || item.downtime)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-bold tabular-nums text-slate-900 dark:text-white">
-                      {formatMoney(item.finalLoss || item.estimatedLoss)}
-                    </td>
-                    <td className="px-4 py-2.5 text-center whitespace-nowrap">
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-400">
-                        {t('alerts.resolved_badge', 'Rezolvat')}
+                    </div>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <PlatformLogo platform={item.platform} size={17} />
+                      <span className="text-[13px] font-semibold capitalize text-slate-800 dark:text-slate-200">{item.platform}</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <div className={`text-[12px] font-semibold tabular-nums flex items-center gap-1.5 ${
+                      item.isResolved ? 'text-slate-800 dark:text-slate-200' : 'text-rose-600 dark:text-rose-400'
+                    }`}>
+                      <Clock size={12} className="shrink-0 text-slate-400" />
+                      <span>
+                        {formatDateTime(item.stoppedAt)} → {item.resumedAt ? formatTimeOnly(item.resumedAt) : (language === 'ru' ? 'Активен' : language === 'en' ? 'Active' : 'Activ')}
                       </span>
-                    </td>
-                  </tr>
-                )
-              })}
+                    </div>
+                    {item.reason && (
+                      <div className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {item.reason}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-right text-[13px] font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+                    {formatTime(item.durationMinutes)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-bold tabular-nums text-slate-900 dark:text-white">
+                    {formatMoney(item.estimatedLoss)}
+                  </td>
+                  <td className="px-4 py-2.5 text-center whitespace-nowrap">
+                    {item.isResolved ? (
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-400">
+                        {language === 'ru' ? 'Восстановлен' : language === 'en' ? 'Restored' : 'Revenit'}
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/12 text-rose-600 dark:text-rose-400">
+                        {language === 'ru' ? 'На стопе' : language === 'en' ? 'On STOP' : 'Pe STOP'}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
 
             </tbody>
           </table>
@@ -567,7 +718,7 @@ export default function Alerts() {
           onClick={() => setResolvingIncident(null)}
           onKeyDown={(e) => { if (e.key === 'Escape') setResolvingIncident(null) }}
           tabIndex={-1}
-          className="fixed inset-0 apple-sheet-backdrop z-50 flex items-center justify-center p-4 animate-in fade-in duration-150"
+          className="fixed inset-0 apple-sheet-backdrop overscroll-contain z-50 flex items-center justify-center p-4 animate-in fade-in duration-150"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -602,7 +753,7 @@ export default function Alerts() {
                   placeholder={t('alerts.resolve_reason_placeholder')}
                   value={resolveReason}
                   onChange={e => setResolveReason(e.target.value)}
-                  className={`w-full px-3.5 h-9 text-[13px] rounded-xl border outline-none transition-colors ${
+                  className={`w-full px-3.5 h-9 text-[16px] sm:text-[13px] rounded-xl border outline-none transition-colors ${
                     isDark
                       ? 'bg-white/[0.06] border-white/12 text-white placeholder:text-slate-500 focus:border-[#10B981]'
                       : 'bg-white border-black/12 text-slate-900 placeholder:text-slate-400 focus:border-[#047857]'

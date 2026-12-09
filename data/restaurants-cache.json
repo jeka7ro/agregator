@@ -28,6 +28,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -38,12 +39,12 @@
     "name": "BACAU (Love Sushi)",
     "city": "BACAU",
     "address": "Strada 9 Mai 600022 Bacău Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/bacau/stores/we-love-sushi-bacau",
+    "glovo_url": "https://glovoapp.com/ro/ro/bacau/stores/we-love-sushi-bcu",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dafe6e21bfd57729792a5f",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/HdM0NOW6xt/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
     "updated_at": "2026-06-29T09:15:12.825985+00:00",
     "revenue_per_hour": 100,
@@ -62,6 +63,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -95,6 +97,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -129,6 +132,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -161,6 +165,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -194,6 +199,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -204,12 +210,12 @@
     "name": "BALOTESTI (Love Sushi)",
     "city": "BALOTESTI",
     "address": "Calea Bucureşti 2bis, 077015, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/balotesti/stores/we-love-sushi-balotesti",
+    "glovo_url": "https://glovoapp.com/ro/ro/corbeanca/stores/we-love-sushi-crb",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7050",
     "bolt_url": null,
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:13.058339+00:00",
     "updated_at": "2026-06-29T09:15:13.058339+00:00",
     "revenue_per_hour": 100,
@@ -228,6 +234,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -261,6 +268,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -295,6 +303,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -327,6 +336,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -360,6 +370,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -375,7 +386,7 @@
     "bolt_url": "https://food.bolt.eu/ro-ro/store/W0CyYdkuCQ/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:13.321045+00:00",
     "updated_at": "2026-06-29T09:15:13.321045+00:00",
     "revenue_per_hour": 100,
@@ -394,6 +405,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -427,6 +439,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -461,6 +474,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -493,6 +507,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -526,6 +541,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -536,12 +552,12 @@
     "name": "BRAILA (Love Sushi)",
     "city": "BRAILA",
     "address": "Strada Școlilor 2 810009 Județul Brăila Brăila România",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/552382",
+    "glovo_url": "https://glovoapp.com/ro/ro/braila/stores/we-love-sushi-brl",
     "wolt_url": "https://wolt.com/en/rou/restaurant/6932b4dca15d3673ed37b9ed",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/lifqFdT0If/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:13.058339+00:00",
     "updated_at": "2026-06-29T09:15:13.058339+00:00",
     "revenue_per_hour": 100,
@@ -560,6 +576,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -593,6 +610,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -627,6 +645,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -659,6 +678,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -692,6 +712,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -726,6 +747,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -759,6 +781,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -793,6 +816,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -825,6 +849,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -858,6 +883,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -868,12 +894,12 @@
     "name": "BUC CEAIKOVSKI (Love Sushi)",
     "city": "BUC CEAIKOVSKI",
     "address": "Strada Ceaikovski 9, București, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/426935",
+    "glovo_url": "https://glovoapp.com/ro/ro/bucharest/stores/we-love-sushi-buc",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf704a",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/etCLKqdKIQ/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:13.058339+00:00",
     "updated_at": "2026-06-29T09:15:13.058339+00:00",
     "revenue_per_hour": 100,
@@ -892,6 +918,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -925,6 +952,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -959,6 +987,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -991,6 +1020,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -1024,6 +1054,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -1034,12 +1065,12 @@
     "name": "BUC CORA (Love Sushi)",
     "city": "BUC CORA",
     "address": "Bulevardul Iuliu Maniu 19, București 061344, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/426935",
+    "glovo_url": "https://glovoapp.com/ro/ro/bucharest/stores/we-love-sushi-buc",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf704d",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/3wdGs4EEeg/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:13.321045+00:00",
     "updated_at": "2026-06-29T09:15:13.321045+00:00",
     "revenue_per_hour": 100,
@@ -1058,6 +1089,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -1091,6 +1123,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -1125,6 +1158,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -1157,6 +1191,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -1196,6 +1231,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -1229,6 +1265,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -1239,12 +1276,12 @@
     "name": "BUC TITAN (Love Sushi)",
     "city": "BUC TITAN",
     "address": "Bulevardul 1 Decembrie 1918 33A, București 032455, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/426935",
+    "glovo_url": "https://glovoapp.com/ro/ro/bucharest/stores/we-love-sushi-buc",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf704b",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/n3sqlgXBO5/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
     "updated_at": "2026-06-29T09:15:12.825985+00:00",
     "revenue_per_hour": 100,
@@ -1263,6 +1300,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -1296,6 +1334,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -1330,6 +1369,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -1362,6 +1402,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -1395,6 +1436,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -1405,12 +1447,12 @@
     "name": "BUC UNIRII (Love Sushi)",
     "city": "BUC UNIRII",
     "address": "Strada Halelor 17, București, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/426935",
+    "glovo_url": "https://glovoapp.com/ro/ro/bucharest/stores/we-love-sushi-buc",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf704c",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/8T5Mh8r1qV/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
     "updated_at": "2026-06-29T09:15:12.825985+00:00",
     "revenue_per_hour": 100,
@@ -1429,6 +1471,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -1462,6 +1505,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -1496,6 +1540,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -1528,6 +1573,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -1567,6 +1613,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -1600,6 +1647,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -1610,12 +1658,12 @@
     "name": "CLUJ (Love Sushi)",
     "city": "CLUJ",
     "address": "Strada Emil Isac 15, Cluj-Napoca 400000, România",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/443682",
+    "glovo_url": "https://glovoapp.com/ro/ro/cluj-napoca/stores/we-love-sushi-clj",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf704e",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/ZML1MPokwY/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:13.058339+00:00",
     "updated_at": "2026-06-29T09:15:13.058339+00:00",
     "revenue_per_hour": 100,
@@ -1634,6 +1682,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -1667,6 +1716,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -1701,6 +1751,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -1733,8 +1784,51 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
+    }
+  },
+  {
+    "id": "279e862d-9036-4843-9bcc-69580afe97e0",
+    "brand_id": "e1573ac5-bb30-4b88-9760-0d564053981b",
+    "name": "CONSTANTA (Crunch)",
+    "city": "CONSTANTA",
+    "address": "Bulevardul Alexandru Lăpușneanu 116C, Unitatea F35, Centrul Comercial CITY PARK MALL 900419 Județul Constanța Constanța România",
+    "glovo_url": null,
+    "wolt_url": "https://wolt.com/en/rou/restaurant/cru-u-unch-69f993b1ada408041e3933b8",
+    "bolt_url": "https://food.bolt.eu/ro-ro/store/tUyH2OhMa1/",
+    "working_hours": {},
+    "normal_radius_km": null,
+    "is_active": true,
+    "created_at": "2026-06-29T09:15:13.321045+00:00",
+    "updated_at": "2026-06-29T09:15:13.321045+00:00",
+    "revenue_per_hour": 100,
+    "iiko_restaurant_id": "29ba038b-f7b6-4b64-ad1f-aef5ccbd43c4",
+    "iiko_config": {
+      "api_login": "93a34e75123e47b897e390f31ecfa4cb",
+      "categories": [
+        "Crunch",
+        "CRUNCH",
+        "CRUNCH CHICKEN BOX",
+        "CRUNCH SMART BOX",
+        "CHICKEN CRUNCH BURGERS",
+        "CRUNCH COMBO",
+        "HOT & CRUNCH",
+        "CRUNCH GARNITURI",
+        "CRUNCH SOS",
+        "CRUNCH BAUTURI"
+      ],
+      "organizationId": "29ba038b-f7b6-4b64-ad1f-aef5ccbd43c4",
+      "organization_id": "29ba038b-f7b6-4b64-ad1f-aef5ccbd43c4"
+    },
+    "allowed_stop_categories": [],
+    "max_stop_percent": 30,
+    "is_competitor": false,
+    "brands": {
+      "id": "e1573ac5-bb30-4b88-9760-0d564053981b",
+      "name": "Crunch",
+      "logo_url": "https://glovo.dhmedia.io/image/customer-assets-glovo/store_logos/8e7a7900419908dca6f9e29ce1dc151f67d4f039df00783803498f4543bb90ff?t=W3sicmVzaXplIjp7IndpZHRoIjo2NCwiaGVpZ2h0Ijo2NH19LHsid2VicCI6e319XQ=="
     }
   },
   {
@@ -1766,6 +1860,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -1781,7 +1876,7 @@
     "bolt_url": "https://food.bolt.eu/ro-ro/store/0JB2rMCmAq/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
     "updated_at": "2026-06-29T09:15:12.825985+00:00",
     "revenue_per_hour": 100,
@@ -1800,6 +1895,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -1809,7 +1905,7 @@
     "brand_id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
     "name": "CONSTANTA (Poki Woki)",
     "city": "CONSTANTA",
-    "address": "Bulevardul Tomis 56, Constanța 900178, Romania",
+    "address": "City Park Mall, Bulevardul Alexandru Lăpușneanu 116C, Constanța",
     "glovo_url": "https://glovoapp.com/ro/ro/constanta/stores/ikura-sushi-cta",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7047",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/BMlSIYETji/",
@@ -1827,12 +1923,14 @@
         "Poki Woki Platforme",
         "Poki-Woki"
       ],
-      "organizationId": "8ed15b53-e788-411b-8a06-96d0f9ee005a"
+      "organizationId": "29ba038b-f7b6-4b64-ad1f-aef5ccbd43c4",
+      "organization_id": "29ba038b-f7b6-4b64-ad1f-aef5ccbd43c4"
     },
     "allowed_stop_categories": [],
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -1867,6 +1965,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -1899,6 +1998,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -1932,6 +2032,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -1942,12 +2043,12 @@
     "name": "CRAIOVA (Love Sushi)",
     "city": "CRAIOVA",
     "address": "Calea București 80, Craiova, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/448792",
+    "glovo_url": "https://glovoapp.com/ro/ro/craiova/stores/we-love-sushi-crv",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7051",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/gBQlfTQGPk/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:13.058339+00:00",
     "updated_at": "2026-06-29T09:15:13.058339+00:00",
     "revenue_per_hour": 100,
@@ -1966,6 +2067,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -1999,6 +2101,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -2033,6 +2136,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -2065,6 +2169,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -2098,6 +2203,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -2113,7 +2219,7 @@
     "bolt_url": "https://food.bolt.eu/ro-ro/store/ghO0uE40k6/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:13.058339+00:00",
     "updated_at": "2026-06-29T09:15:13.058339+00:00",
     "revenue_per_hour": 100,
@@ -2132,6 +2238,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -2165,6 +2272,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -2199,6 +2307,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -2231,6 +2340,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -2264,6 +2374,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -2279,7 +2390,7 @@
     "bolt_url": "https://food.bolt.eu/ro-ro/store/tRappg4uJt/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:13.058339+00:00",
     "updated_at": "2026-06-29T09:15:13.058339+00:00",
     "revenue_per_hour": 100,
@@ -2298,6 +2409,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -2331,6 +2443,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -2365,6 +2478,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -2397,6 +2511,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -2430,6 +2545,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -2445,7 +2561,7 @@
     "bolt_url": "https://food.bolt.eu/ro-ro/store/5O8uD6knU8/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
     "updated_at": "2026-06-29T09:15:12.825985+00:00",
     "revenue_per_hour": 100,
@@ -2464,6 +2580,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -2497,6 +2614,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -2531,6 +2649,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -2563,6 +2682,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -2599,6 +2719,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -2635,6 +2756,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -2672,6 +2794,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -2680,14 +2803,14 @@
     "id": "a750a7e3-7d3e-41f4-b8bb-1d02338f957b",
     "brand_id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
     "name": "Love Sushi Brasov",
-    "city": "Brasov",
+    "city": "BRASOV",
     "address": "Calea București 107 500299 Brașov Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/443734",
+    "glovo_url": "https://glovoapp.com/ro/ro/brasov/stores/we-love-sushi-brv",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7053",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/XV6D2PYHte/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-03-10T16:36:10.93592+00:00",
     "updated_at": "2026-03-10T16:36:10.93592+00:00",
     "revenue_per_hour": 100,
@@ -2709,6 +2832,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -2743,43 +2867,9 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
-    }
-  },
-  {
-    "id": "ac0c0d43-b518-4927-bcb7-d9e0b424a843",
-    "brand_id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
-    "name": "ORADEA",
-    "city": "ORADEA",
-    "address": "Centrul Comercial Lotus Retail Park, Strada Ștefan Octavian Iosif 7, Oradea 410230, România",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/120509",
-    "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7038",
-    "bolt_url": "https://food.bolt.eu/ro-ro/store/cs8T0zIBAX/",
-    "working_hours": {},
-    "normal_radius_km": null,
-    "is_active": false,
-    "created_at": "2026-04-02T12:36:53.435359+00:00",
-    "updated_at": "2026-04-02T12:36:53.435359+00:00",
-    "revenue_per_hour": 100,
-    "iiko_restaurant_id": "d1cb5d9d-6aeb-4b0c-adf9-5ce8648ce4e1",
-    "iiko_config": {
-      "organizationId": "d1cb5d9d-6aeb-4b0c-adf9-5ce8648ce4e1",
-      "excluded_product_name_patterns": [
-        "sushimaster",
-        "we love sushi",
-        "smash me",
-        "set by master",
-        "love roll",
-        "love set"
-      ]
-    },
-    "allowed_stop_categories": [],
-    "max_stop_percent": 30,
-    "is_competitor": false,
-    "brands": {
-      "name": "Ikura Sushi",
-      "logo_url": null
     }
   },
   {
@@ -2817,39 +2907,43 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
   },
   {
-    "id": "2134911b-b309-454c-950d-0c744c61c3e0",
+    "id": "ac0c0d43-b518-4927-bcb7-d9e0b424a843",
     "brand_id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
-    "name": "ORADEA (Ikura Sushi)",
+    "name": "ORADEA",
     "city": "ORADEA",
-    "address": "Str. Nufărului 30, Oradea 410583, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/252890",
-    "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7045",
-    "bolt_url": "https://food.bolt.eu/ro-ro/store/Vt8eoTerYr/",
+    "address": "Centrul Comercial Lotus Retail Park, Strada Ștefan Octavian Iosif 7, Oradea 410230, România",
+    "glovo_url": "https://glovoapp.com/ro/ro/store/120509",
+    "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7038",
+    "bolt_url": "https://food.bolt.eu/ro-ro/store/cs8T0zIBAX/",
     "working_hours": {},
     "normal_radius_km": null,
     "is_active": false,
-    "created_at": "2026-06-29T09:15:13.321045+00:00",
-    "updated_at": "2026-06-29T09:15:13.321045+00:00",
+    "created_at": "2026-04-02T12:36:53.435359+00:00",
+    "updated_at": "2026-04-02T12:36:53.435359+00:00",
     "revenue_per_hour": 100,
     "iiko_restaurant_id": "d1cb5d9d-6aeb-4b0c-adf9-5ce8648ce4e1",
     "iiko_config": {
-      "api_login": "93a34e75123e47b897e390f31ecfa4cb",
-      "categories": [
-        "Ikura",
-        "IKURA",
-        "Ikura Sushi"
-      ],
-      "organizationId": "d1cb5d9d-6aeb-4b0c-adf9-5ce8648ce4e1"
+      "organizationId": "d1cb5d9d-6aeb-4b0c-adf9-5ce8648ce4e1",
+      "excluded_product_name_patterns": [
+        "sushimaster",
+        "we love sushi",
+        "smash me",
+        "set by master",
+        "love roll",
+        "love set"
+      ]
     },
     "allowed_stop_categories": [],
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -2883,19 +2977,20 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
   },
   {
-    "id": "cfb2c604-2491-4e2e-b02c-d97bf3d270bc",
-    "brand_id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
-    "name": "ORADEA (Love Sushi)",
+    "id": "2134911b-b309-454c-950d-0c744c61c3e0",
+    "brand_id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
+    "name": "ORADEA (Ikura Sushi)",
     "city": "ORADEA",
     "address": "Str. Nufărului 30, Oradea 410583, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/448821",
-    "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7052",
-    "bolt_url": "https://food.bolt.eu/ro-ro/store/K7D33VcXQS/",
+    "glovo_url": "https://glovoapp.com/ro/ro/store/252890",
+    "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7045",
+    "bolt_url": "https://food.bolt.eu/ro-ro/store/Vt8eoTerYr/",
     "working_hours": {},
     "normal_radius_km": null,
     "is_active": false,
@@ -2906,10 +3001,9 @@
     "iiko_config": {
       "api_login": "93a34e75123e47b897e390f31ecfa4cb",
       "categories": [
-        "WLS",
-        "Love Sushi",
-        "WE LOVE SUSHI",
-        "We Love Sushi"
+        "Ikura",
+        "IKURA",
+        "Ikura Sushi"
       ],
       "organizationId": "d1cb5d9d-6aeb-4b0c-adf9-5ce8648ce4e1"
     },
@@ -2917,8 +3011,9 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
-      "name": "Love Sushi",
-      "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
+      "name": "Ikura Sushi",
+      "logo_url": null
     }
   },
   {
@@ -2951,8 +3046,78 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
+    }
+  },
+  {
+    "id": "cfb2c604-2491-4e2e-b02c-d97bf3d270bc",
+    "brand_id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
+    "name": "ORADEA (Love Sushi)",
+    "city": "ORADEA",
+    "address": "Str. Nufărului 30, Oradea 410583, Romania",
+    "glovo_url": "https://glovoapp.com/ro/ro/oradea/stores/we-love-sushi-ord",
+    "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7052",
+    "bolt_url": "https://food.bolt.eu/ro-ro/store/K7D33VcXQS/",
+    "working_hours": {},
+    "normal_radius_km": null,
+    "is_active": true,
+    "created_at": "2026-06-29T09:15:13.321045+00:00",
+    "updated_at": "2026-06-29T09:15:13.321045+00:00",
+    "revenue_per_hour": 100,
+    "iiko_restaurant_id": "d1cb5d9d-6aeb-4b0c-adf9-5ce8648ce4e1",
+    "iiko_config": {
+      "api_login": "93a34e75123e47b897e390f31ecfa4cb",
+      "categories": [
+        "WLS",
+        "Love Sushi",
+        "WE LOVE SUSHI",
+        "We Love Sushi"
+      ],
+      "organizationId": "d1cb5d9d-6aeb-4b0c-adf9-5ce8648ce4e1"
+    },
+    "allowed_stop_categories": [],
+    "max_stop_percent": 30,
+    "is_competitor": false,
+    "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
+      "name": "Love Sushi",
+      "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
+    }
+  },
+  {
+    "id": "fb9b4059-35c7-4387-b927-7513c807140e",
+    "brand_id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
+    "name": "ORADEA (Poki Woki)",
+    "city": "ORADEA",
+    "address": "Str. Nufărului 30, Oradea 410583, Romania",
+    "glovo_url": "https://glovoapp.com/ro/ro/oradea/stores/ikurasushi-ord",
+    "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7045",
+    "bolt_url": "https://food.bolt.eu/ro-ro/store/Vt8eoTerYr/",
+    "working_hours": {},
+    "normal_radius_km": null,
+    "is_active": false,
+    "created_at": "2026-06-29T09:15:13.058339+00:00",
+    "updated_at": "2026-06-29T09:15:13.058339+00:00",
+    "revenue_per_hour": 100,
+    "iiko_restaurant_id": "f4742901-905f-4b4c-86ea-ce85dc09a041",
+    "iiko_config": {
+      "api_login": "93a34e75123e47b897e390f31ecfa4cb",
+      "categories": [
+        "POKI WOKI",
+        "Poki Woki Platforme",
+        "Poki-Woki"
+      ],
+      "organizationId": "f4742901-905f-4b4c-86ea-ce85dc09a041"
+    },
+    "allowed_stop_categories": [],
+    "max_stop_percent": 30,
+    "is_competitor": false,
+    "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
+      "name": "Poki Woki",
+      "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
   },
   {
@@ -2984,39 +3149,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
-      "name": "Poki Woki",
-      "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
-    }
-  },
-  {
-    "id": "fb9b4059-35c7-4387-b927-7513c807140e",
-    "brand_id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
-    "name": "ORADEA (Poki Woki)",
-    "city": "ORADEA",
-    "address": "Str. Nufărului 30, Oradea 410583, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/oradea/stores/ikurasushi-ord",
-    "wolt_url": "https://wolt.com/en/rou/restaurant/67dd59415e61a1513fbf7045",
-    "bolt_url": "https://food.bolt.eu/ro-ro/store/Vt8eoTerYr/",
-    "working_hours": {},
-    "normal_radius_km": null,
-    "is_active": true,
-    "created_at": "2026-06-29T09:15:13.058339+00:00",
-    "updated_at": "2026-06-29T09:15:13.058339+00:00",
-    "revenue_per_hour": 100,
-    "iiko_restaurant_id": "f4742901-905f-4b4c-86ea-ce85dc09a041",
-    "iiko_config": {
-      "api_login": "93a34e75123e47b897e390f31ecfa4cb",
-      "categories": [
-        "POKI WOKI",
-        "Poki Woki Platforme",
-        "Poki-Woki"
-      ],
-      "organizationId": "f4742901-905f-4b4c-86ea-ce85dc09a041"
-    },
-    "allowed_stop_categories": [],
-    "max_stop_percent": 30,
-    "is_competitor": false,
-    "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -3032,7 +3165,7 @@
     "bolt_url": "https://food.bolt.eu/ro-ro/store/cs8T0zIBAX/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": true,
+    "is_active": false,
     "created_at": "2026-06-29T09:15:13.321045+00:00",
     "updated_at": "2026-06-29T09:15:13.321045+00:00",
     "revenue_per_hour": 100,
@@ -3051,6 +3184,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -3085,6 +3219,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -3117,6 +3252,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -3149,6 +3285,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -3182,6 +3319,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -3192,12 +3330,12 @@
     "name": "PIATRA NEAMT (Love Sushi)",
     "city": "PIATRA NEAMT",
     "address": "Bulevardul Decebal 79 610046 Județul Neamț Piatra Neamț România",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/560180",
+    "glovo_url": "https://glovoapp.com/ro/ro/piatra-neamt/stores/we-love-sushi-ptn",
     "wolt_url": "https://wolt.com/en/rou/restaurant/69845d888570377538821636",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/QUpFcbqCje/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:13.321045+00:00",
     "updated_at": "2026-06-29T09:15:13.321045+00:00",
     "revenue_per_hour": 100,
@@ -3216,6 +3354,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -3249,6 +3388,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -3283,6 +3423,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -3315,6 +3456,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -3348,6 +3490,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -3358,12 +3501,12 @@
     "name": "PITESTI (Love Sushi)",
     "city": "PITESTI",
     "address": "Strada Teilor 33 110030 Pitești Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/498846",
+    "glovo_url": "https://glovoapp.com/ro/ro/pitesti/stores/we-love-sushi-pit-1",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67db00593a31651eb80dec1d",
-    "bolt_url": "https://food.bolt.eu/ro-ro/store/PcBLx8M8yH/",
+    "bolt_url": null,
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
     "updated_at": "2026-06-29T09:15:12.825985+00:00",
     "revenue_per_hour": 100,
@@ -3382,6 +3525,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -3415,6 +3559,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -3449,6 +3594,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -3481,31 +3627,10 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
-  },
-  {
-    "id": "0123ce30-d79b-47cb-a715-fc5f9dd7ada7",
-    "brand_id": null,
-    "name": "RM TIMISOARA",
-    "city": "TIMISOARA",
-    "address": "Str. Mareșal Constantin Prezan 70-72, Timișoara 300744, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/104450",
-    "wolt_url": "https://wolt.com/en/rou/restaurant/67dac56ea0d80030d679bc07",
-    "bolt_url": "https://food.bolt.eu/ro-ro/store/KrVAAh70Nz/",
-    "working_hours": {},
-    "normal_radius_km": null,
-    "is_active": false,
-    "created_at": "2026-07-01T15:06:06.018117+00:00",
-    "updated_at": "2026-07-01T15:06:06.018117+00:00",
-    "revenue_per_hour": 100,
-    "iiko_restaurant_id": "0af6b0d4-c56f-4264-9384-965d24c97e43",
-    "iiko_config": {},
-    "allowed_stop_categories": [],
-    "max_stop_percent": 30,
-    "is_competitor": false,
-    "brands": null
   },
   {
     "id": "7425698c-9d04-4afe-86cf-2d82a14b00b2",
@@ -3527,6 +3652,28 @@
       "api_login": "93a34e75123e47b897e390f31ecfa4cb",
       "organizationId": "0af6b0d4-c56f-4264-9384-965d24c97e43"
     },
+    "allowed_stop_categories": [],
+    "max_stop_percent": 30,
+    "is_competitor": false,
+    "brands": null
+  },
+  {
+    "id": "0123ce30-d79b-47cb-a715-fc5f9dd7ada7",
+    "brand_id": null,
+    "name": "RM TIMISOARA",
+    "city": "TIMISOARA",
+    "address": "Str. Mareșal Constantin Prezan 70-72, Timișoara 300744, Romania",
+    "glovo_url": "https://glovoapp.com/ro/ro/store/104450",
+    "wolt_url": "https://wolt.com/en/rou/restaurant/67dac56ea0d80030d679bc07",
+    "bolt_url": "https://food.bolt.eu/ro-ro/store/KrVAAh70Nz/",
+    "working_hours": {},
+    "normal_radius_km": null,
+    "is_active": false,
+    "created_at": "2026-07-01T15:06:06.018117+00:00",
+    "updated_at": "2026-07-01T15:06:06.018117+00:00",
+    "revenue_per_hour": 100,
+    "iiko_restaurant_id": "0af6b0d4-c56f-4264-9384-965d24c97e43",
+    "iiko_config": {},
     "allowed_stop_categories": [],
     "max_stop_percent": 30,
     "is_competitor": false,
@@ -3561,6 +3708,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -3571,12 +3719,15 @@
     "name": "SIBIU (Love Sushi)",
     "city": "SM SIBIU",
     "address": "Bulevardul Mihai Viteazul 1a, Șelimbăr 550350, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/sibiu/stores/we-love-sushi-sibiu-sbz",
+    "glovo_url": null,
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dad68ddb56261b0e64250b",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/ZRoH2wcCQh/",
-    "working_hours": {},
+    "working_hours": {
+      "end": "21:05",
+      "start": "11:30"
+    },
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
     "updated_at": "2026-06-29T09:15:12.825985+00:00",
     "revenue_per_hour": 100,
@@ -3595,6 +3746,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -3608,7 +3760,10 @@
     "glovo_url": "https://glovoapp.com/ro/ro/sibiu/stores/ikurasushi-sbu",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dad68ddb56261b0e642503",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/OdQcqliEQZ/",
-    "working_hours": {},
+    "working_hours": {
+      "end": "21:05",
+      "start": "11:30"
+    },
     "normal_radius_km": null,
     "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
@@ -3628,6 +3783,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -3641,7 +3797,10 @@
     "glovo_url": "https://glovoapp.com/ro/ro/sibiu/stores/sushimaster",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dad68ddb56261b0e642502",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/NcqsVG3C6i/",
-    "working_hours": {},
+    "working_hours": {
+      "end": "21:05",
+      "start": "11:30"
+    },
     "normal_radius_km": null,
     "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
@@ -3662,6 +3821,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -3694,6 +3854,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -3734,6 +3895,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "e1573ac5-bb30-4b88-9760-0d564053981b",
       "name": "Crunch",
       "logo_url": "https://glovo.dhmedia.io/image/customer-assets-glovo/store_logos/8e7a7900419908dca6f9e29ce1dc151f67d4f039df00783803498f4543bb90ff?t=W3sicmVzaXplIjp7IndpZHRoIjo2NCwiaGVpZ2h0Ijo2NH19LHsid2VicCI6e319XQ=="
     }
@@ -3773,6 +3935,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "c687a629-010e-432d-a06b-0dabe916f73f",
       "name": "Smash Me",
       "logo_url": "https://smashme.ro/_next/static/images/logo-74a3f237651f86267ea01e953c616387.png"
     }
@@ -3810,6 +3973,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "c687a629-010e-432d-a06b-0dabe916f73f",
       "name": "Smash Me",
       "logo_url": "https://smashme.ro/_next/static/images/logo-74a3f237651f86267ea01e953c616387.png"
     }
@@ -3847,48 +4011,9 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "c687a629-010e-432d-a06b-0dabe916f73f",
       "name": "Smash Me",
       "logo_url": "https://smashme.ro/_next/static/images/logo-74a3f237651f86267ea01e953c616387.png"
-    }
-  },
-  {
-    "id": "279e862d-9036-4843-9bcc-69580afe97e0",
-    "brand_id": "e1573ac5-bb30-4b88-9760-0d564053981b",
-    "name": "Smash Me Constanta (Crunch)",
-    "city": "CONSTANTA",
-    "address": "Bulevardul Alexandru Lăpușneanu 116C, Unitatea F35, Centrul Comercial CITY PARK MALL 900419 Județul Constanța Constanța România",
-    "glovo_url": "https://glovoapp.com/ro/ro/constanta/stores/smash-me",
-    "wolt_url": "https://wolt.com/en/rou/restaurant/690088cf9855699872d4fcd1",
-    "bolt_url": "https://food.bolt.eu/ro-ro/store/tUyH2OhMa1/",
-    "working_hours": {},
-    "normal_radius_km": null,
-    "is_active": true,
-    "created_at": "2026-06-29T09:15:13.321045+00:00",
-    "updated_at": "2026-06-29T09:15:13.321045+00:00",
-    "revenue_per_hour": 100,
-    "iiko_restaurant_id": "8308e796-8780-4d18-ae66-4e430178c778",
-    "iiko_config": {
-      "api_login": "124d0880f4b44717b69ee21d45fc2656",
-      "categories": [
-        "Crunch",
-        "CRUNCH",
-        "CRUNCH CHICKEN BOX",
-        "CRUNCH SMART BOX",
-        "CHICKEN CRUNCH BURGERS",
-        "CRUNCH COMBO",
-        "HOT & CRUNCH",
-        "CRUNCH GARNITURI",
-        "CRUNCH SOS",
-        "CRUNCH BAUTURI"
-      ],
-      "organizationId": "8308e796-8780-4d18-ae66-4e430178c778"
-    },
-    "allowed_stop_categories": [],
-    "max_stop_percent": 30,
-    "is_competitor": false,
-    "brands": {
-      "name": "Crunch",
-      "logo_url": "https://glovo.dhmedia.io/image/customer-assets-glovo/store_logos/8e7a7900419908dca6f9e29ce1dc151f67d4f039df00783803498f4543bb90ff?t=W3sicmVzaXplIjp7IndpZHRoIjo2NCwiaGVpZ2h0Ijo2NH19LHsid2VicCI6e319XQ=="
     }
   },
   {
@@ -3902,7 +4027,7 @@
     "bolt_url": "https://food.bolt.eu/ro-ro/store/tUyH2OhMa1/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": true,
+    "is_active": false,
     "created_at": "2026-06-29T09:15:13.321045+00:00",
     "updated_at": "2026-06-29T09:15:13.321045+00:00",
     "revenue_per_hour": 100,
@@ -3926,6 +4051,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "c687a629-010e-432d-a06b-0dabe916f73f",
       "name": "Smash Me",
       "logo_url": "https://smashme.ro/_next/static/images/logo-74a3f237651f86267ea01e953c616387.png"
     }
@@ -3959,6 +4085,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -3969,12 +4096,12 @@
     "name": "SUCEAVA (Love Sushi)",
     "city": "SUCEAVA",
     "address": "Bulevardul George Enescu 38, Suceava 720253, România",
-    "glovo_url": "https://glovoapp.com/ro/ro/suceava/stores/we-love-sushi-suceava",
+    "glovo_url": null,
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dad68ddb56261b0e64250d",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/gTmOSUWRoE/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:13.058339+00:00",
     "updated_at": "2026-06-29T09:15:13.058339+00:00",
     "revenue_per_hour": 100,
@@ -3993,6 +4120,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -4026,6 +4154,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -4060,6 +4189,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -4092,6 +4222,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4133,6 +4264,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4173,6 +4305,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4214,6 +4347,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4255,6 +4389,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4295,6 +4430,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4335,6 +4471,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4378,6 +4515,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4419,6 +4557,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4460,6 +4599,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4501,6 +4641,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4541,6 +4682,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4582,6 +4724,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4623,6 +4766,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4664,6 +4808,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4706,6 +4851,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4739,6 +4885,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -4749,12 +4896,12 @@
     "name": "TARGU MURES (Love Sushi)",
     "city": "TARGU MURES",
     "address": "Bulevardul 1 Decembrie 1918 157, 540445 Județul Mureș Târgu Mureș, România",
-    "glovo_url": "https://glovoapp.com/ro/ro/targu-mures/stores/we-love-sushi-mures-targu-mures",
+    "glovo_url": "https://glovoapp.com/ro/ro/targu-mures/stores/we-love-sushi-tgm",
     "wolt_url": "https://wolt.com/en/rou/restaurant/698f3fff92a7032ac15f1416",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/2ucNAPORwe/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
     "updated_at": "2026-06-29T09:15:12.825985+00:00",
     "revenue_per_hour": 100,
@@ -4773,6 +4920,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -4806,6 +4954,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -4840,6 +4989,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -4872,6 +5022,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -4905,6 +5056,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -4915,12 +5067,12 @@
     "name": "TIMISOARA (Love Sushi)",
     "city": "TIMISOARA",
     "address": "Str. Mareșal Constantin Prezan 70-72, Timișoara 300744, Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/472808",
+    "glovo_url": "https://glovoapp.com/ro/ro/timisoara/stores/we-love-sushi-tim",
     "wolt_url": "https://wolt.com/en/rou/restaurant/67dac56ea0d80030d679bc08",
     "bolt_url": "https://food.bolt.eu/ro-ro/store/v4V1sHXAse/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
     "updated_at": "2026-06-29T09:15:12.825985+00:00",
     "revenue_per_hour": 100,
@@ -4939,6 +5091,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -4972,6 +5125,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -5006,6 +5160,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -5038,6 +5193,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
@@ -5071,6 +5227,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "adbd1adf-38b0-4740-8727-a61d6a48a4b6",
       "name": "Ikura Sushi",
       "logo_url": null
     }
@@ -5081,12 +5238,12 @@
     "name": "TULCEA (Love Sushi)",
     "city": "TULCEA",
     "address": "Strada Isaccei 57 bis 820241 Tulcea Romania",
-    "glovo_url": "https://glovoapp.com/ro/ro/store/527488",
+    "glovo_url": "https://glovoapp.com/ro/ro/tulcea/stores/we-love-sushi-tul",
     "wolt_url": null,
     "bolt_url": "https://food.bolt.eu/ro-ro/store/rEkv2uPQjA/",
     "working_hours": {},
     "normal_radius_km": null,
-    "is_active": false,
+    "is_active": true,
     "created_at": "2026-06-29T09:15:12.825985+00:00",
     "updated_at": "2026-06-29T09:15:12.825985+00:00",
     "revenue_per_hour": 100,
@@ -5105,6 +5262,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
       "name": "Love Sushi",
       "logo_url": "https://lovesushi.ro/_next/static/images/logo-3aae39d64b3f87133129257a7272d9c6.png"
     }
@@ -5138,6 +5296,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
       "name": "Poki Woki",
       "logo_url": "https://poki-woki.ro/_next/static/images/logo-ac23289f83a41d16309d073e992a2726.png"
     }
@@ -5172,6 +5331,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
       "name": "Roll Master",
       "logo_url": "https://roll-master.ro/_next/static/images/logo-fc4ea547edeb206fad48e806a5a7e7ee.png"
     }
@@ -5204,6 +5364,7 @@
     "max_stop_percent": 30,
     "is_competitor": false,
     "brands": {
+      "id": "4fa847aa-c889-4254-b30c-84c0f51a70e1",
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }

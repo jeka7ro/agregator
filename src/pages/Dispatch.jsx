@@ -478,7 +478,7 @@ export default function Dispatch() {
     })
   }, [restaurants, selectedCity, selectedBrand])
 
-  // Opțiuni formatate pentru Selectorul Punct de Lucru (unifică punctele fizice cu mai multe branduri, ex. BUC UNIRII, BUC TITAN, BUC CEAIKOVSKI)
+  // Opțiuni formatate pentru Selectorul Punct de Lucru (separă strict bucătăriile fizice, ex. CONSTANTA Tomis 56 vs City Park, ORADEA Lotus vs Nufărului)
   const restaurantOptions = useMemo(() => {
     const groups = new Map()
     filteredRestaurantsForSelector.forEach(r => {
@@ -486,16 +486,24 @@ export default function Dispatch() {
       const cleanName = cleanRestaurantName(r.name)
       const cityCanon = getCanonicalCity(r.city || r.name)
       const cityName = getCityDisplayName(r.city || r.name)
-      const groupKey = `${cityCanon}__${cleanName.toUpperCase()}`
+      const kitchen = resolveExactKitchen({
+        city: r.city || cityCanon,
+        restaurantName: r.name,
+        brandName: bInfo.name,
+        address: r.address || ''
+      })
+      const groupKey = kitchen?.key || `${cityCanon}__${cleanName.toUpperCase()}`
+      const displayLabel = kitchen?.label || cleanName
       if (!groups.has(groupKey)) {
         groups.set(groupKey, {
           value: r.id,
           ids: [r.id],
-          label: cleanName,
+          kitchenKey: groupKey,
+          label: displayLabel,
           cityName,
           brands: [bInfo.name],
           primaryRestaurant: r,
-          keywords: `${r.name} ${r.city} ${bInfo.name} ${cleanName} ${cityName}`
+          keywords: `${r.name} ${r.city} ${r.address || ''} ${displayLabel} ${bInfo.name} ${cleanName} ${cityName}`
         })
       } else {
         const g = groups.get(groupKey)
@@ -507,6 +515,7 @@ export default function Dispatch() {
     return Array.from(groups.values()).map(g => ({
       value: g.value,
       ids: g.ids,
+      kitchenKey: g.kitchenKey,
       label: g.label,
       sublabel: `${g.cityName} · ${g.brands.join(' + ')}`,
       avatar: <BrandAvatar brand={g.brands[0]} name={g.primaryRestaurant.name} size={18} />,
@@ -608,7 +617,7 @@ export default function Dispatch() {
     const yesterdayRo = yesterdayDate.toLocaleDateString('en-CA', { timeZone: 'Europe/Bucharest' })
 
     const allowedRestIds = selectedLocationObj?.ids ? new Set(selectedLocationObj.ids) : null
-    const allowedRestCleanLabel = selectedLocationObj?.label ? selectedLocationObj.label.toUpperCase() : null
+    const allowedKitchenKey = selectedLocationObj?.kitchenKey || null
 
     return orders.filter(o => {
       // 0. Filtru strict Perioadă (asigură că "Azi" conține EXCLUSIV comenzi din data de azi)
@@ -630,11 +639,19 @@ export default function Dispatch() {
         if (o.brand_name !== selectedBrand) return false
       }
 
-      // 3. Filtru Restaurant specific (suportă punctele fizice unificate)
+      // 3. Filtru Restaurant specific (separă strict bucătăriile fizice: ex. Constanța Tomis 56 vs City Park)
       if (selectedRestaurantId !== 'all') {
         const matchesId = allowedRestIds ? allowedRestIds.has(o.restaurant_id) : (o.restaurant_id === selectedRestaurantId)
-        const matchesLabel = allowedRestCleanLabel && cleanRestaurantName(o.restaurant_name || '').toUpperCase() === allowedRestCleanLabel
-        if (!matchesId && !matchesLabel) return false
+        const orderKitchenKey = allowedKitchenKey
+          ? resolveExactKitchen({
+              city: o.restaurant_city || o.restaurant_name,
+              restaurantName: o.restaurant_name,
+              brandName: o.brand_name,
+              conception: (o.items || [])[0]?._order_meta?.conception || ''
+            })?.key
+          : null
+        const matchesKitchen = Boolean(allowedKitchenKey && orderKitchenKey === allowedKitchenKey)
+        if (!matchesId && !matchesKitchen) return false
       }
 
       return true
@@ -796,7 +813,7 @@ export default function Dispatch() {
   // Jurnal STOP filtrat conform orașului, brandului și restaurantului selectat
   const filteredStopAuditLog = useMemo(() => {
     const allowedIds = selectedLocationObj?.ids ? new Set(selectedLocationObj.ids) : null
-    const allowedRestCleanLabel = selectedLocationObj?.label ? selectedLocationObj.label.toUpperCase() : null
+    const allowedKitchenKey = selectedLocationObj?.kitchenKey || null
     return (stopAuditLog || []).filter(log => {
       if (selectedCity !== 'all') {
         const logCity = getCanonicalCity(log.city || log.restaurant_city || log.restaurant_name)
@@ -807,8 +824,15 @@ export default function Dispatch() {
       }
       if (selectedRestaurantId !== 'all') {
         const matchesId = allowedIds ? allowedIds.has(log.restaurant_id) : (log.restaurant_id === selectedRestaurantId)
-        const matchesLabel = allowedRestCleanLabel && cleanRestaurantName(log.restaurant_name || '').toUpperCase() === allowedRestCleanLabel
-        if (!matchesId && !matchesLabel) return false
+        const logKitchenKey = allowedKitchenKey
+          ? resolveExactKitchen({
+              city: log.city || log.restaurant_city || log.restaurant_name,
+              restaurantName: log.restaurant_name,
+              brandName: log.brand
+            })?.key
+          : null
+        const matchesKitchen = Boolean(allowedKitchenKey && logKitchenKey === allowedKitchenKey)
+        if (!matchesId && !matchesKitchen) return false
       }
       return true
     })

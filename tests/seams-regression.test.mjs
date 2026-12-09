@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { getProductImage } from '../src/lib/productImages.js'
 import { maskCustomerName, maskPhone } from '../src/lib/orderUtils.js'
 import { isRestaurantWorkingNow, isScheduledHoursMessage, doesUserMatchRestaurantStop } from '../lib/live-platform-checkers.js'
+import { resolveExactKitchen } from '../lib/restaurant-locations.js'
 
 test('Seam 1 (Product Photos): P_ / PW_ sushi & poki dishes never receive Smash Me /7601594/ photos', () => {
   const puiCrunch = getProductImage('P_Pui crunch in sos tom yum cu portocale', 'Roll Master')
@@ -75,4 +76,22 @@ test('Seam 4 (Private Scoped Telegram STOP Alerts): strict city/brand/status/tog
   }
   assert.equal(doesUserMatchRestaurantStop(admin, clujRoll), true)
   assert.equal(doesUserMatchRestaurantStop(admin, bucPoki), true)
+})
+
+test('Seam 5 (Multi-Kitchen Separation): Constanta Poki Woki (City Park) stays separate from Roll Master (Tomis 56)', () => {
+  const ctaPoki = resolveExactKitchen({ city: 'CONSTANTA', restaurantName: 'CONSTANTA (Poki Woki)', brandName: 'Poki Woki' })
+  const ctaCrunch = resolveExactKitchen({ city: 'CONSTANTA', restaurantName: 'CONSTANTA (Crunch)', brandName: 'Crunch' })
+  const ctaRoll = resolveExactKitchen({ city: 'CONSTANTA', restaurantName: 'CONSTANTA (Roll Master)', brandName: 'Roll Master' })
+  const ctaLove = resolveExactKitchen({ city: 'CONSTANTA', restaurantName: 'CONSTANTA (Love Sushi)', brandName: 'Love Sushi' })
+
+  assert.equal(ctaPoki.key, 'CONSTANTA_CITYPARK')
+  assert.equal(ctaCrunch.key, 'CONSTANTA_CITYPARK')
+  assert.equal(ctaRoll.key, 'CONSTANTA')
+  assert.equal(ctaLove.key, 'CONSTANTA')
+  assert.notEqual(ctaPoki.key, ctaRoll.key)
+  assert.notEqual(ctaPoki.lat, ctaRoll.lat)
+
+  // Explicit Tomis conception overrides brand keyword
+  const ctaTomisExplicit = resolveExactKitchen({ city: 'CONSTANTA', restaurantName: 'CONSTANTA (Ikura Sushi)', brandName: 'Poki Woki', conception: 'Constanta-01 Bd-ul Tomis 56' })
+  assert.equal(ctaTomisExplicit.key, 'CONSTANTA')
 })
