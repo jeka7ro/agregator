@@ -18,6 +18,7 @@ import { runFullLivePlatformScan, sendTelegramStopAlert, isRestaurantWorkingNow 
 import { resolveExactKitchen } from '../../lib/restaurant-locations.js'
 import { auditSingleRestaurantMenu, loadProductHistoryRegistry, lookupSyrveProductInfo } from '../../lib/menu-audit.js'
 import { parseGoogleBusinessEmail, repairReviewCityAndBranch } from '../../lib/google-reviews-parser.js'
+import { fetchSyrveOlapInStoreOrders } from '../../lib/syrve-olap-instore.js'
 
 const fastWithTimeout = (promise, ms = 1400) => Promise.race([
   promise,
@@ -217,6 +218,12 @@ function getCanonicalCity(cityName = '') {
   // Piatra Neamț
   if (c.includes('NEAMT') || c.includes('NEAMȚ')) return 'PIATRA NEAMT'
 
+  // Tulcea
+  if (c.includes('TULCEA')) return 'TULCEA'
+
+  // Balotești
+  if (c.includes('BALOTESTI') || c.includes('BALOTEȘTI')) return 'BALOTESTI'
+
   return c
 }
 
@@ -381,12 +388,15 @@ function resolveMatchingRestaurant(allRests, rawRest, detectedBrand, canonicalCi
     if (subMatch) return subMatch
   }
 
-  // 2. Prioritize exact physical kitchen (same iiko_restaurant_id)
+  // 2. Prioritize exact physical kitchen (same iiko_restaurant_id), preferring active stores over legacy duplicates
   if (rawRest?.iiko_restaurant_id) {
     const exactLocMatch = (allRests || []).find(r =>
+      r.is_active !== false && r.iiko_restaurant_id === rawRest.iiko_restaurant_id && matchesBrand(r)
+    ) || (allRests || []).find(r =>
       r.iiko_restaurant_id === rawRest.iiko_restaurant_id && matchesBrand(r)
     )
     if (exactLocMatch) return exactLocMatch
+    if (meta?.source === 'syrve_olap') return rawRest
   }
 
   const match = (allRests || []).find(r => {
@@ -723,8 +733,12 @@ async function fetchLiveAndWebhookOrdersForDay(dayStr, allRests = []) {
       return allWh
     }
 
-    const [syrveRows, whRows] = await Promise.all([fetchSyrve(), fetchWebhookIndexed()])
-    const combined = [...(syrveRows || []), ...(whRows || [])]
+    const [syrveRows, whRows, olapRows] = await Promise.all([
+      fetchSyrve(),
+      fetchWebhookIndexed(),
+      fetchSyrveOlapInStoreOrders({ dayStr, allRests, detectBrandFromItems, resolveMatchingRestaurant }).catch(() => [])
+    ])
+    const combined = [...(syrveRows || []), ...(whRows || []), ...(olapRows || [])]
     combined.sort((a, b) => new Date(b.placed_at || b.created_at || 0) - new Date(a.placed_at || a.created_at || 0))
 
     if (combined.length > 0 && typeof liveDispatchCache !== 'undefined') {
@@ -2511,7 +2525,9 @@ export default async (req, context) => {
           }
         }
 
-        const bName = detectBrandFromItems(o.items || [], rawRest)
+        const bName = (meta.source === 'syrve_olap' && o.brand_name)
+          ? o.brand_name
+          : detectBrandFromItems(o.items || [], rawRest)
 
         if (!searchFilter && brandFilter && brandFilter !== 'all' && bName !== brandFilter) {
           continue
@@ -4444,7 +4460,7 @@ export default async (req, context) => {
 
         const city = getCanonicalCity(rest?.city || o.city || o.restaurant_city || rest?.name || o.restaurant_name) || 'Alte Orașe'
         if (city !== 'Alte Orașe') {
-          const matchedBrandRest = resolveMatchingRestaurant(rests, rest, bName, city)
+          const matchedBrandRest = resolveMatchingRestaurant(rests, rest, bName, city, (o.items || [])[0]?._order_meta)
           if (matchedBrandRest) rest = matchedBrandRest
         }
         const resolvedRestId = rest?.id || o.restaurant_id
@@ -4722,7 +4738,9 @@ export default async (req, context) => {
         const rawRest = restMap[o.restaurant_id] || (rests || []).find(r => r.id === o.restaurant_id)
         const meta = (o.items || [])[0]?._order_meta || {}
         const cityCanon = getCanonicalCity(rawRest?.city || o.restaurant_city || rawRest?.name || meta.city || '')
-        const bName = detectBrandFromItems(o.items || [], rawRest)
+        const bName = (meta.source === 'syrve_olap' && o.brand_name)
+          ? o.brand_name
+          : detectBrandFromItems(o.items || [], rawRest)
         const resolvedRest = resolveMatchingRestaurant(rests, rawRest, bName, cityCanon, meta)
         const displayCity = cityCanon || 'General'
         const displayRestName = resolvedRest?.name || rawRest?.name || (displayCity !== 'General' ? `${displayCity} (${bName})` : `Restaurant (${bName})`)

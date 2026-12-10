@@ -30,6 +30,7 @@ import { enrichOrderItems, matchProductImage } from './services/product-matcher.
 import { runFullLivePlatformScan } from '../../lib/live-platform-checkers.js'
 import { resolveExactKitchen } from '../../lib/restaurant-locations.js'
 import { auditSingleRestaurantMenu, loadProductHistoryRegistry, lookupSyrveProductInfo } from '../../lib/menu-audit.js'
+import { fetchSyrveOlapInStoreOrders } from '../../lib/syrve-olap-instore.js'
 import './index.js' // Start all cron jobs in the background
 
 // --- Prevent Puppeteer / Node crashes on unhandled errors ---
@@ -401,12 +402,15 @@ export function resolveMatchingRestaurant(allRests, rawRest, detectedBrand, cano
         if (subMatch) return subMatch
     }
 
-    // 2. Prioritize exact physical kitchen (same iiko_restaurant_id)
+    // 2. Prioritize exact physical kitchen (same iiko_restaurant_id), preferring active stores over legacy duplicates
     if (rawRest?.iiko_restaurant_id) {
         const exactLocMatch = (allRests || []).find(r =>
+            r.is_active !== false && r.iiko_restaurant_id === rawRest.iiko_restaurant_id && matchesBrand(r)
+        ) || (allRests || []).find(r =>
             r.iiko_restaurant_id === rawRest.iiko_restaurant_id && matchesBrand(r)
         )
         if (exactLocMatch) return exactLocMatch
+        if (meta?.source === 'syrve_olap') return rawRest
     }
 
     const match = (allRests || []).find(r => {
@@ -2375,12 +2379,13 @@ async function fetchLiveAndWebhookOrdersForDay(dayStr, allRests = []) {
         return allWh
     }
 
-    const [syrveDirectRows, dbWebhookRows] = await Promise.all([
+    const [syrveDirectRows, dbWebhookRows, olapInStoreRows] = await Promise.all([
         fetchSyrve(),
-        fetchIndexedWebhooks()
+        fetchIndexedWebhooks(),
+        fetchSyrveOlapInStoreOrders({ dayStr, allRests, detectBrandFromItems, resolveMatchingRestaurant }).catch(() => [])
     ])
 
-    const combined = [...(syrveDirectRows || []), ...(dbWebhookRows || [])]
+    const combined = [...(syrveDirectRows || []), ...(dbWebhookRows || []), ...(olapInStoreRows || [])]
     combined.sort((a, b) => new Date(b.placed_at || b.created_at || 0) - new Date(a.placed_at || a.created_at || 0))
 
     if (typeof localLiveDispatchCache !== 'undefined' && combined.length > 0) {
@@ -3330,7 +3335,7 @@ app.get('/api/sales/executive-summary', async (req, res) => {
 
             const city = getCanonicalCity(rest?.city || o.city || o.restaurant_city || rest?.name || o.restaurant_name) || 'Alte Orașe'
             if (city !== 'Alte Orașe') {
-                const matchedByBrand = resolveMatchingRestaurant(rests, rest, bName, city)
+                const matchedByBrand = resolveMatchingRestaurant(rests, rest, bName, city, (o.items || [])[0]?._order_meta)
                 if (matchedByBrand) rest = matchedByBrand
             }
             const resolvedRestId = rest?.id || o.restaurant_id
@@ -3593,7 +3598,9 @@ app.get('/api/webhooks/orders', async (req, res) => {
             const rawRest = restMap[o.restaurant_id] || (rests || []).find(r => r.id === o.restaurant_id)
             const meta = (o.items || [])[0]?._order_meta || {}
             const cityCanon = getCanonicalCity(rawRest?.city || o.restaurant_city || rawRest?.name || meta.city || '')
-            const bName = detectBrandFromItems(o.items || [], rawRest)
+            const bName = (meta.source === 'syrve_olap' && o.brand_name)
+                ? o.brand_name
+                : detectBrandFromItems(o.items || [], rawRest)
             const resolvedRest = resolveMatchingRestaurant(rests, rawRest, bName, cityCanon, meta)
             const displayCity = cityCanon || 'General'
             const displayRestName = resolvedRest?.name || rawRest?.name || (displayCity !== 'General' ? `${displayCity} (${bName})` : `Restaurant (${bName})`)
@@ -4227,7 +4234,9 @@ app.get('/api/dispatch/live', async (req, res) => {
             const rawPlat = (o.platform || '').toLowerCase().trim()
             const isKioskPlat = rawPlat.includes('kiosk') || rawPlat === 'kitchen'
 
-            let bName = detectBrandFromItems(o.items || [], rawRest)
+            let bName = (meta.source === 'syrve_olap' && o.brand_name)
+                ? o.brand_name
+                : detectBrandFromItems(o.items || [], rawRest)
             if (isKioskPlat && (rawRest?.name || '').toLowerCase().includes('smash')) {
                 bName = 'Smash Me'
             }

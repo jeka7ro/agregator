@@ -1,5 +1,17 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-10 21:05 — Integrare Syrve/iiko Server OLAP v2 (Comenzi Casierie: La Pachet + Restaurant — Gourmand & Smash Me)
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Creat modulul partajat [syrve-olap-instore.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/syrve-olap-instore.js):** extrage bonurile in-store (`Delivery.IsDelivery = ORDER_WITHOUT_DELIVERY`: `La Pachet`, `La Masă` / `Restaurant`, `Pe loc`, `Casierie (POS)`) de pe **ambele servere Syrve OLAP** (`gourmand-plamadeala-co.syrve.online` pentru cele 25 bucătării Roll Master / Poki Woki / Love Sushi + `smashme-co.syrve.online` pentru Smash Me Cluj), cu autentificare SHA-1 și cache de token (`10m`) + cache per zi (`15s` azi / `12h` trecut) + deduplicare in-flight. Toate credențialele sunt citite exclusiv din variabile de mediu secrete (`SYRVE_OLAP_*`, `SYRVE_SMASHME_OLAP_*` — setate local în `.env` și pe Netlify Production `--secret`, zero secrete în cod).
+  - **Mapare deterministă 1:1 pentru toate cele 26 bucătării fizice (`CONCEPTION_TO_KITCHEN_MAP`):** elimină coliziunile pe nume de străzi (`Brasov-01 Calea Bucuresti 107` → `BRASOV`, `Craiova Calea Bucuresti 80` → `CRAIOVA`, `Galati-01 Brasov 91` → `GALATI`), păstrează separate Constanța (`Tomis 56` vs `City Park`) și Oradea (`Lotus` vs `Nufărului`, actualizat și [restaurant-locations.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/restaurant-locations.js)), comasează plățile împărțite (`CARD + Numerar`) fără dublare de produse, filtrează bonurile interne `0 RON (no payment)` și protejează durata meselor >45m de anomalii SLA.
+  - **Integrare în ambele backend-uri ([api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js), [api-server.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/api-server.js)):** conectat `fetchSyrveOlapInStoreOrders` în `fetchLiveAndWebhookOrdersForDay` (acoperind automat Dispecerat, Dashboard Executiv și graficele orare cu paritate 100%, `0` comenzi diferență), prioritizat magazinele active în `resolveMatchingRestaurant` (eliminând redirecționarea Oradea spre rânduri vechi inactive `ORADEA` / `Ikura Sushi`) și adăugat `TULCEA`/`BALOTESTI` în `getCanonicalCity` din Netlify.
+  - **Verificare matematică 1:1 cu raportul iiko OLAP al lui Igor (09.12.2026):** Brașov = **`5.486,24 RON`** (`4.810,24 + 676,00`, delta `0.00 RON`), Bacău = **`2.950,59 RON`** (`2.327,59 + 623,00`, delta `0.00 RON`), Smash Me Cluj POS = **`1.299,85 RON`** (09.12) / **`1.692,31 RON`** (10.12), paritate azi rețea completă: `1.595` comenzi / `186.637 RON` (`0` anomalii timing/curieri/poze).
+  - **Adăugat test de regresie Seam 7** în [seams-regression.test.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/tests/seams-regression.test.mjs).
+- **Fișiere:** `lib/syrve-olap-instore.js`, `lib/restaurant-locations.js`, `netlify/functions/api.js`, `workers/src/api-server.js`, `tests/seams-regression.test.mjs`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** `node --check` OK; `node --test` (`7/7 PASS`); `npm run build` OK; `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
 ### 2026-12-10 11:30 — Fix Sync Google Business Reviews (2-step IMAP + FID→Oraș + UTF-8 QP) & Tab „Rating-uri Platforme (Glovo · Wolt · Bolt)”
 - **Autor:** Antigravity
 - **Ce s-a făcut:**

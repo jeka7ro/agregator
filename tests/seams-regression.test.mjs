@@ -5,6 +5,7 @@ import { maskCustomerName, maskPhone } from '../src/lib/orderUtils.js'
 import { isRestaurantWorkingNow, isScheduledHoursMessage, doesUserMatchRestaurantStop } from '../lib/live-platform-checkers.js'
 import { resolveExactKitchen } from '../lib/restaurant-locations.js'
 import { parseGoogleBusinessEmail, repairReviewCityAndBranch } from '../lib/google-reviews-parser.js'
+import { groupOlapRowsToOrders, resolveOlapKitchen } from '../lib/syrve-olap-instore.js'
 
 test('Seam 1 (Product Photos): P_ / PW_ sushi & poki dishes never receive Smash Me /7601594/ photos', () => {
   const puiCrunch = getProductImage('P_Pui crunch in sos tom yum cu portocale', 'Roll Master')
@@ -146,4 +147,61 @@ test('Seam 6 (Google Business Email Parser): decodes UTF-8 QP, skips {{ReviewAut
     review_url: 'https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sX!2m1!1s0x0:0xea71ea7d11460811!3m1!1sY'
   })
   assert.equal(repaired.city, 'BUCURESTI')
+})
+
+test('Seam 7 (Syrve OLAP In-Store Orders): conception mapping, split-payment merge, 0-RON staff filter & dwell guard', () => {
+  // 1. Street-name collision immunity & multi-kitchen separation
+  assert.equal(resolveOlapKitchen('Brasov-01 Calea Bucuresti 107').city, 'BRASOV')
+  assert.equal(resolveOlapKitchen('Craiova Calea Bucuresti 80').city, 'CRAIOVA')
+  assert.equal(resolveOlapKitchen('Galati-01 Brasov 91').city, 'GALATI')
+  assert.equal(resolveOlapKitchen('Constanta-01 Bd-ul Tomis 56').orgId, '8ed15b53-e788-411b-8a06-96d0f9ee005a')
+  assert.equal(resolveOlapKitchen('Poki Woki Constanta').orgId, '29ba038b-f7b6-4b64-ad1f-aef5ccbd43c4')
+  assert.equal(resolveOlapKitchen('Oradea-01 Stefan Octavian Iosif 7').orgId, 'f4742901-905f-4b4c-86ea-ce85dc09a041')
+  assert.equal(resolveOlapKitchen('Oradea-02 Nufarul 30').orgId, 'd1cb5d9d-6aeb-4b0c-adf9-5ce8648ce4e1')
+  assert.equal(resolveOlapKitchen('SmashMe Cluj', 'smashme').orgId, '9c63cff6-1d66-442d-a98d-2302656e3943')
+
+  const mockRests = [
+    { id: 'r_bv_rm', name: 'BRASOV (Roll Master)', city: 'BRASOV', iiko_restaurant_id: 'adddb5a0-26e5-4d50-b472-1c74726c3f72', is_active: true, brands: { name: 'Roll Master' } },
+    { id: 'r_sm_cj', name: 'Smash Me Cluj (Smash Me)', city: 'CLUJ', iiko_restaurant_id: '9c63cff6-1d66-442d-a98d-2302656e3943', is_active: true, brands: { name: 'Smash Me' } }
+  ]
+
+  // 2. Split-payment merge (CARD + Numerar on same UniqOrderId) + 0 RON (no payment) skip + >45m dwell guard
+  const rawGourmand = [
+    // Order 1: Split payment across CARD + Numerar, normal 8 min service
+    { 'UniqOrderId.Id': '11111111-aaaa-bbbb-cccc-111111111111', OrderNum: 501, OpenTime: '2026-12-09T14:00:00', CloseTime: '2026-12-09T14:08:00', Conception: 'Brasov-01 Calea Bucuresti 107', PayTypes: 'CARD', OrderType: 'LA PACHET', DishId: 'd1', DishName: 'P_Philadelphia Classic', DishAmountInt: 0.5, DishDiscountSumInt: 30, DiscountSum: 5 },
+    { 'UniqOrderId.Id': '11111111-aaaa-bbbb-cccc-111111111111', OrderNum: 501, OpenTime: '2026-12-09T14:00:00', CloseTime: '2026-12-09T14:08:00', Conception: 'Brasov-01 Calea Bucuresti 107', PayTypes: 'Numerar', OrderType: 'LA PACHET', DishId: 'd1', DishName: 'P_Philadelphia Classic', DishAmountInt: 0.5, DishDiscountSumInt: 20, DiscountSum: 0 },
+    // Order 2: 0 RON (no payment) staff meal -> must be skipped
+    { 'UniqOrderId.Id': '22222222-aaaa-bbbb-cccc-222222222222', OrderNum: 502, OpenTime: '2026-12-09T15:00:00', CloseTime: '2026-12-09T15:02:00', Conception: 'Brasov-01 Calea Bucuresti 107', PayTypes: '(no payment)', OrderType: null, DishId: 'd2', DishName: 'Fanta 0.5', DishAmountInt: 1, DishDiscountSumInt: 0, DiscountSum: 11 },
+    // Order 3: 6-hour dine-in table -> must keep revenue but null out fake multi-hour cook timing
+    { 'UniqOrderId.Id': '33333333-aaaa-bbbb-cccc-333333333333', OrderNum: 503, OpenTime: '2026-12-09T12:00:00', CloseTime: '2026-12-09T18:10:00', Conception: 'Brasov-01 Calea Bucuresti 107', PayTypes: 'CARD', OrderType: 'Restaurant', DishId: 'd3', DishName: 'P_Set Tokio', DishAmountInt: 1, DishDiscountSumInt: 120, DiscountSum: 0 }
+  ]
+
+  const grouped = groupOlapRowsToOrders(rawGourmand, { serverKey: 'gourmand', allRests: mockRests })
+  assert.equal(grouped.length, 2, 'Should keep 2 paid orders and drop 0-RON (no payment) staff check')
+
+  const splitOrd = grouped.find(o => o.id === '11111111-aaaa-bbbb-cccc-111111111111')
+  assert.equal(splitOrd.platform, 'casierie')
+  assert.equal(splitOrd.restaurant_id, 'r_bv_rm')
+  assert.equal(splitOrd.restaurant_city, 'BRASOV')
+  assert.equal(splitOrd.total_amount, 50)
+  assert.equal(splitOrd.gross_amount, 55)
+  assert.equal(splitOrd.items.length, 1, 'Split-payment dish rows must merge into 1 dish line')
+  assert.equal(splitOrd.items[0]._order_meta.paymentMethod, 'CARD + Numerar')
+  assert.equal(splitOrd.items[0]._order_meta.orderType, 'La Pachet')
+  assert.equal(splitOrd.items[0]._order_meta.timings.whenCookingCompleted, '2026-12-09T14:08:00')
+
+  const longOrd = grouped.find(o => o.id === '33333333-aaaa-bbbb-cccc-333333333333')
+  assert.equal(longOrd.total_amount, 120)
+  assert.equal(longOrd.items[0]._order_meta.orderType, 'La Masă')
+  assert.equal(longOrd.items[0]._order_meta.timings.whenCookingCompleted, null, '>45m table dwell must not produce fake cook duration')
+  assert.equal(longOrd.items[0]._order_meta.timings.whenClosed, null)
+
+  // 3. SmashMe server always resolves to Smash Me Cluj
+  const smashOut = groupOlapRowsToOrders([
+    { 'UniqOrderId.Id': '44444444-aaaa-bbbb-cccc-444444444444', OrderNum: 69, OpenTime: '2026-12-09T18:51:07', CloseTime: '2026-12-09T18:54:17', Conception: 'SmashMe Cluj', PayTypes: 'Numerar', OrderType: 'Pe loc', DishId: 'ds1', DishName: 'Oklahoma Crunch Dublu', DishAmountInt: 1, DishDiscountSumInt: 34.99, DiscountSum: 0 }
+  ], { serverKey: 'smashme', allRests: mockRests })
+  assert.equal(smashOut.length, 1)
+  assert.equal(smashOut[0].brand_name, 'Smash Me')
+  assert.equal(smashOut[0].restaurant_id, 'r_sm_cj')
+  assert.equal(smashOut[0].restaurant_city, 'CLUJ-NAPOCA')
 })
