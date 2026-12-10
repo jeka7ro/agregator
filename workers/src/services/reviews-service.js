@@ -203,6 +203,7 @@ export class ReviewsService {
             for (let idx = 0; idx < chunks.length - 1; idx++) {
                 const seg = chunks[idx]
                 const nextSeg = chunks[idx + 1] || ''
+                if (/\{\{ReviewAuthor\}\}|\{\{ReviewSnippet\}\}/i.test(seg)) continue
                 const urlMatch = nextSeg.match(/<(https:\/\/business\.google\.com\/[^>]+)>/i) || seg.match(/<(https:\/\/business\.google\.com\/[^>]+)>/i)
                 // Build direct Google Maps review URL using postId + fid so clicking Reply opens the review in Google Maps without 404
                 const rawUrl = urlMatch ? urlMatch[1].replace(/\s+/g, '') : null

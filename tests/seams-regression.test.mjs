@@ -4,6 +4,7 @@ import { getProductImage } from '../src/lib/productImages.js'
 import { maskCustomerName, maskPhone } from '../src/lib/orderUtils.js'
 import { isRestaurantWorkingNow, isScheduledHoursMessage, doesUserMatchRestaurantStop } from '../lib/live-platform-checkers.js'
 import { resolveExactKitchen } from '../lib/restaurant-locations.js'
+import { parseGoogleBusinessEmail, repairReviewCityAndBranch } from '../lib/google-reviews-parser.js'
 
 test('Seam 1 (Product Photos): P_ / PW_ sushi & poki dishes never receive Smash Me /7601594/ photos', () => {
   const puiCrunch = getProductImage('P_Pui crunch in sos tom yum cu portocale', 'Roll Master')
@@ -94,4 +95,55 @@ test('Seam 5 (Multi-Kitchen Separation): Constanta Poki Woki (City Park) stays s
   // Explicit Tomis conception overrides brand keyword
   const ctaTomisExplicit = resolveExactKitchen({ city: 'CONSTANTA', restaurantName: 'CONSTANTA (Ikura Sushi)', brandName: 'Poki Woki', conception: 'Constanta-01 Bd-ul Tomis 56' })
   assert.equal(ctaTomisExplicit.key, 'CONSTANTA')
+})
+
+test('Seam 6 (Google Business Email Parser): decodes UTF-8 QP, skips {{ReviewAuthor}}, resolves FID city & produces unique SHA-1 IDs', () => {
+  const qpBody = [
+    'Felicit=C4=83ri! Ai primit o nou=C4=83 recenzie de 5 stele',
+    '',
+    'The Iuly',
+    '',
+    '(Translated by Google) fast delivery, tasty food',
+    '',
+    '(Original)',
+    'livrare rapida, mancare gustoasa',
+    '',
+    'R=C4=83spunde la recenzie',
+    '<https://business.google.com/n/17050885160849376930/reviews/Ci9DQUlRQUNvZENodHljRjlvT21kUlUwTTBaREJVY0doRU5tTnJZWFp3UzA1d2EzYxAB?fid=16893541500125054993&trk=abc>',
+    '',
+    'Iat=C4=83 o recenzie la care nu ai r=C4=83spuns:',
+    '{{ReviewAuthor}} {{ReviewSnippet}}',
+    'R=C4=83spunde la recenzie'
+  ].join('\r\n')
+
+  const parsedA = parseGoogleBusinessEmail({
+    subject: 'The a scris o recenzie pentru Roll Master',
+    decodedText: qpBody,
+    cleanHtml: '',
+    msgId: '<aaa11111111111111111@google.com>',
+    emailDateIso: '2026-12-07T21:36:07.000Z'
+  })
+  const parsedB = parseGoogleBusinessEmail({
+    subject: 'The a scris o recenzie pentru Roll Master',
+    decodedText: qpBody,
+    cleanHtml: '',
+    msgId: '<bbb22222222222222222@google.com>',
+    emailDateIso: '2026-12-08T10:00:00.000Z'
+  })
+
+  assert.equal(parsedA.length, 1, 'Must parse real review and skip {{ReviewAuthor}} template block')
+  assert.equal(parsedA[0].customer_name, 'The Iuly')
+  assert.equal(parsedA[0].city, 'BUCURESTI')
+  assert.equal(parsedA[0].rating, 5)
+  assert.match(parsedA[0].comment, /livrare rapida/i)
+  assert.ok(parsedA[0].review_url.includes('/maps/reviews/data='))
+  assert.notEqual(parsedA[0].id, parsedB[0].id, 'Different @google.com Message-IDs must never collide')
+
+  const repaired = repairReviewCityAndBranch({
+    id: 'old1',
+    city: 'Roll Master',
+    restaurant_name: 'Roll Master (Google Business)',
+    review_url: 'https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sX!2m1!1s0x0:0xea71ea7d11460811!3m1!1sY'
+  })
+  assert.equal(repaired.city, 'BUCURESTI')
 })

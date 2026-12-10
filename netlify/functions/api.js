@@ -17,6 +17,7 @@ import { usersService } from '../../workers/src/services/users-service.js'
 import { runFullLivePlatformScan, sendTelegramStopAlert, isRestaurantWorkingNow } from '../../lib/live-platform-checkers.js'
 import { resolveExactKitchen } from '../../lib/restaurant-locations.js'
 import { auditSingleRestaurantMenu, loadProductHistoryRegistry, lookupSyrveProductInfo } from '../../lib/menu-audit.js'
+import { parseGoogleBusinessEmail, repairReviewCityAndBranch } from '../../lib/google-reviews-parser.js'
 
 const fastWithTimeout = (promise, ms = 1400) => Promise.race([
   promise,
@@ -5235,6 +5236,7 @@ export default async (req, context) => {
       const knownIds = new Set(existingList.map(r => r.id).filter(Boolean))
 
       const runPromise = (async () => {
+        // 2-step fast IMAP: fetch tiny headers first (~300ms), then download bodies ONLY for unseen emails (prevents 6.5s timeout!)
         const rawBlocks = await new Promise((resolve) => {
           let buf = ''
           let step = 'GREETING'
@@ -5246,7 +5248,7 @@ export default async (req, context) => {
             try { sock.end() } catch (_) { }
             resolve(val)
           }
-          const timer = setTimeout(() => finish([]), 6500)
+          const timer = setTimeout(() => finish([]), 9000)
           const sock = tls.connect(993, 'imap.gmail.com', { servername: 'imap.gmail.com', rejectUnauthorized: true })
           sock.on('error', () => finish([]))
           sock.on('data', (chunk) => {
@@ -5262,18 +5264,35 @@ export default async (req, context) => {
               sock.write(`A2 SELECT INBOX\r\n`)
             } else if (step === 'SELECT' && (buf.includes('A2 OK') || buf.includes('A2 NO'))) {
               buf = ''; step = 'SEARCH'
-              sock.write(`A3 SEARCH X-GM-RAW "newer_than:14d (from:businessprofile-noreply@google.com OR subject:(a scris o recenzie) OR subject:(recenzii noi) OR subject:(new review))"\r\n`)
+              sock.write(`A3 SEARCH X-GM-RAW "newer_than:14d (from:businessprofile-noreply@google.com (subject:(a scris o recenzie) OR subject:(recenzii noi) OR subject:(new review) OR subject:(left a review)))"\r\n`)
             } else if (step === 'SEARCH' && (buf.includes('A3 OK') || buf.includes('A3 NO') || buf.includes('A3 BAD'))) {
               const m = buf.match(/\*\s+SEARCH\s+([0-9\s]+)/i)
               const ids = m ? m[1].trim().split(/\s+/).filter(Boolean) : []
               buf = ''
               if (ids.length === 0) return finish([])
+              step = 'HEADERS'
+              sock.write(`A4 FETCH ${ids.slice(-35).join(',')} (BODY.PEEK[HEADER.FIELDS (SUBJECT DATE MESSAGE-ID)])\r\n`)
+            } else if (step === 'HEADERS' && (buf.includes('A4 OK') || buf.includes('A4 NO') || buf.includes('A4 BAD'))) {
+              const hdrBlocks = buf.split(/\*\s+(\d+)\s+FETCH/i)
+              const newSeqs = []
+              for (let i = 1; i < hdrBlocks.length; i += 2) {
+                const seq = hdrBlocks[i]
+                const hBody = hdrBlocks[i + 1] || ''
+                const midM = hBody.match(/Message-ID:\s*([^\r\n]+)/i)
+                const mid = midM ? midM[1].trim() : ''
+                if (!mid || !knownMsgBases.has(mid)) newSeqs.push(seq)
+              }
+              buf = ''
+              if (newSeqs.length === 0) {
+                try { sock.write(`A6 LOGOUT\r\n`) } catch (_) { }
+                return finish([])
+              }
               step = 'FETCH'
-              sock.write(`A4 FETCH ${ids.slice(-20).join(',')} (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE MESSAGE-ID)] BODY.PEEK[1]<0.16384> BODY.PEEK[2]<0.32768>)\r\n`)
-            } else if (step === 'FETCH' && (buf.includes('A4 OK') || buf.includes('A4 NO') || buf.includes('A4 BAD'))) {
+              sock.write(`A5 FETCH ${newSeqs.slice(-10).join(',')} (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE MESSAGE-ID)] BODY.PEEK[1]<0.12288> BODY.PEEK[2]<0.16384>)\r\n`)
+            } else if (step === 'FETCH' && (buf.includes('A5 OK') || buf.includes('A5 NO') || buf.includes('A5 BAD'))) {
               const raw = buf
               buf = ''; step = 'DONE'
-              try { sock.write(`A5 LOGOUT\r\n`) } catch (_) { }
+              try { sock.write(`A6 LOGOUT\r\n`) } catch (_) { }
               finish(raw.split(/\*\s+\d+\s+FETCH/i).slice(1))
             }
           })
@@ -5285,82 +5304,27 @@ export default async (req, context) => {
           const dateMatch = blk.match(/Date:\s*([^\r\n]+)/i)
           const msgIdMatch = blk.match(/Message-ID:\s*([^\r\n]+)/i)
           const subject = decodeMimeWordsFast(subjMatch ? subjMatch[1].trim() : '')
-          if (/Adaug[aă]\s+programul\s+de\s+lucru/i.test(subject)) continue
           const msgId = (msgIdMatch ? msgIdMatch[1].trim() : `${subject}_${dateMatch ? dateMatch[1].trim() : ''}`)
           if (knownMsgBases.has(msgId)) continue
 
           const parsedDate = dateMatch ? new Date(dateMatch[1].trim()) : null
           const emailDateIso = (parsedDate && !Number.isNaN(parsedDate.getTime())) ? parsedDate.toISOString() : new Date().toISOString()
           const b1Section = blk.split(/BODY\[1\](?:<\d+>)?\s+\{\d+\}\r\n/i)[1] || ''
-          const b1Raw = b1Section.split(/BODY\[2\]/i)[0]?.replace(/\)\s*(?:A4 OK[\s\S]*)?$/, '') || ''
-          const b2Raw = blk.split(/BODY\[2\](?:<\d+>)?\s+\{\d+\}\r\n/i)[1]?.replace(/\)\s*(?:A4 OK[\s\S]*)?$/, '') || ''
+          const b1Raw = b1Section.split(/BODY\[2\]/i)[0]?.replace(/\)\s*(?:A5 OK[\s\S]*)?$/, '') || ''
+          const b2Raw = blk.split(/BODY\[2\](?:<\d+>)?\s+\{\d+\}\r\n/i)[1]?.replace(/\)\s*(?:A5 OK[\s\S]*)?$/, '') || ''
 
-          let decodedText = b1Raw
-          const compactB64 = b1Raw.replace(/\s+/g, '')
-          if (compactB64 && /^[A-Za-z0-9+/=]+$/.test(compactB64.slice(0, 120))) {
-            try { decodedText = Buffer.from(compactB64, 'base64').toString('utf8') } catch (_) { }
-          }
-
-          const fullText = `${subject}\n${decodedText}`
-          const brandName = /poki[\s-]?woki/i.test(fullText) ? 'Poki Woki'
-            : /smash\s*me/i.test(fullText) ? 'Smash Me'
-              : /crunch/i.test(fullText) ? 'Crunch'
-                : /love\s*sushi/i.test(fullText) ? 'Love Sushi'
-                  : 'Roll Master'
-
-          const cleanHtml = String(b2Raw || '').replace(/=\r?\n/g, '').replace(/=([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
-          const avatars = [...new Set(cleanHtml.match(/https:\/\/lh3\.googleusercontent\.com\/a-?\/[^"'\s>]+/gi) || [])]
-          const reviewUrls = [...new Set(decodedText.match(/https:\/\/www\.google\.com\/maps\/reviews\/data=[^\s<>"')]+/gi) || [])]
-          const msgHash = Buffer.from(msgId).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(-16)
-
-          const namesFound = []
-          const nameRx = /^([A-ZĂÂÎȘȚА-ЯЁ][^\n\r<]{1,42}?)\s+(?:a\s+scris\s+o\s+recenzie|v-a\s+lăsat\s+o\s+recenzie|left\s+a\s+review)/gmi
-          let nm
-          while ((nm = nameRx.exec(fullText)) !== null) {
-            const candidate = nm[1].trim()
-            if (candidate && !namesFound.includes(candidate)) namesFound.push(candidate)
-          }
-
-          const countToBuild = Math.max(reviewUrls.length, 1)
-          for (let i = 0; i < countToBuild; i++) {
-            const rid = `rev_gmb_${i}_${msgHash}`
-            if (knownIds.has(rid)) continue
-            const rUrl = reviewUrls[i] || null
-            const starMatch = decodedText.match(/([1-5])\s*(?:din\s*5|stele|stars?)/i)
-            const ratingVal = starMatch ? Number(starMatch[1]) : 5
-            const commentText = `Evaluare ${ratingVal} pe Google Business`
-            newItems.push({
-              id: rid,
-              email_message_id: `${msgId}_${i}`,
-              platform: 'google',
-              source: 'email',
-              brand_name: brandName,
-              restaurant_name: `${brandName} (Google Business)`,
-              city: resolveCleanReviewCity('', '', `${subject} ${decodedText.slice(0, 300)}`) || '',
-              customer_name: namesFound[i] || namesFound[0] || 'Client Google',
-              customer_avatar: avatars[i] || avatars[0] || null,
-              review_photos: [],
-              rating: ratingVal,
-              max_rating: 5,
-              comment: commentText,
-              comment_translations: { ro: commentText, en: commentText, ru: commentText },
-              sentiment: ratingVal <= 3 ? 'negative' : 'positive',
-              review_url: rUrl,
-              reviewed_at: emailDateIso
-            })
+          const parsedList = parseGoogleBusinessEmail({ subject, decodedText: b1Raw, cleanHtml: b2Raw, msgId, emailDateIso })
+          for (const item of parsedList) {
+            if (knownIds.has(item.id)) continue
+            knownIds.add(item.id)
+            const cFix = resolveCleanReviewCity(item.city, item.branch_address, item.restaurant_name)
+            if (cFix) item.city = cFix
+            newItems.push(item)
           }
         }
 
         if (newItems.length > 0) {
-          // Enrich up to 10 brand-new reviews in parallel so total sync stays under ~4s
-          const batch = newItems.slice(0, 10)
-          await Promise.all(batch.map(enrichGoogleReviewFast))
-          for (const it of newItems) {
-            it.sentiment = (Number(it.rating) || 5) <= 3 ? 'negative' : 'positive'
-            const cFix = resolveCleanReviewCity(it.city, it.branch_address, it.restaurant_name)
-            if (cFix) it.city = cFix
-          }
-          const mergedAll = [...newItems, ...existingList]
+          const mergedAll = [...newItems, ...existingList.map(repairReviewCityAndBranch)]
           mergedAll.sort((a, b) => new Date(b.reviewed_at || 0) - new Date(a.reviewed_at || 0))
           await savePersistedReviewsToSupabase(mergedAll)
         }
@@ -5384,8 +5348,10 @@ export default async (req, context) => {
       const staticEmailReviews = (Array.isArray(reviewsCacheStatic) ? reviewsCacheStatic : []).filter(r => r.source !== 'rating_monitor')
       const persistedReviews = await loadPersistedReviewsFromSupabase()
       const mergedMap = new Map()
-      for (const rv of [...persistedReviews, ...staticEmailReviews]) {
-        if (!rv?.id) continue
+      for (const rvRaw of [...persistedReviews, ...staticEmailReviews]) {
+        if (!rvRaw?.id) continue
+        if (/\{\{ReviewAuthor\}\}/i.test(String(rvRaw.customer_name || ''))) continue
+        const rv = repairReviewCityAndBranch(rvRaw)
         const key = rv.email_message_id || rv.id
         if (!mergedMap.has(key)) {
           const cleanCity = resolveCleanReviewCity(rv.city, rv.branch_address, rv.restaurant_name)
@@ -5412,7 +5378,7 @@ export default async (req, context) => {
       // Fetch live rating_history + active restaurants (fast indexed queries — no heavy platform_sales scan!)
       const [ratingEventsRes, activeRestsRes] = await Promise.allSettled([
         fastWithTimeout(
-          supabase.from('rating_history').select('*').order('recorded_at', { ascending: false }).limit(450),
+          supabase.from('rating_history').select('*').order('recorded_at', { ascending: false }).limit(900),
           1800
         ),
         fastWithTimeout(

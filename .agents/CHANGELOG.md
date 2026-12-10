@@ -1,5 +1,16 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-10 11:30 — Fix Sync Google Business Reviews (2-step IMAP + FID→Oraș + UTF-8 QP) & Tab „Rating-uri Platforme (Glovo · Wolt · Bolt)”
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Creat modulul partajat [google-reviews-parser.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/google-reviews-parser.js):** decoder UTF-8 Quoted-Printable + Base64, parser blocuri `Răspunde la recenzie` (elimină placeholder-ele `{{ReviewAuthor}}`), ID-uri unice SHA-1 (elimină coliziunea `.slice(-16)` pe `@google.com>`), mapare deterministă a tuturor celor 25 `fid`-uri Google Business -> `{ city, restaurant_name, branch_address, brand_name }` și reparare automată a recenziilor fără oraș.
+  - **Upgradat sync-ul Gmail IMAP pe Netlify ([api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js)) & paritate ([reviews-service.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/services/reviews-service.js)):** 2-step IMAP rapid (headere întâi, apoi body DOAR pentru max 10 emailuri noi -> `<2s`, zero timeout), `rating_history` ridicat la `limit(900)` pentru toate cele 72 locații active; efectuat backfill complet `07–10 Dec` în Supabase `sys_reviews_registry_v1` (`308` recenzii, incl. `The Iuly` pe București și `Aron Kovacs` din `10.12`, plus 71 recenzii reparate cu oraș corect).
+  - **Adăugat tab-ul Apple HIG „Rating-uri Platforme (Glovo · Wolt · Bolt)” în [Reputation.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/Reputation.jsx):** switcher segmentat `Recenzii Clienți` / `Rating-uri Platforme` + card KPI clicabil, tabel sortabil per locație cu scor live Glovo (`/10`), Wolt (`/10`), Bolt (`/5`), nr. recenzii, trend `↑/↓`, medie normalizată `/10`, export Excel binar 1-click și fix anti-zoom iOS Safari `16px`.
+  - **Adăugat test de regresie Seam 6** în [seams-regression.test.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/tests/seams-regression.test.mjs).
+- **Fișiere:** `lib/google-reviews-parser.js`, `netlify/functions/api.js`, `workers/src/services/reviews-service.js`, `src/pages/Reputation.jsx`, `tests/seams-regression.test.mjs`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** `node --check` OK; `node --test` (`6/6 PASS`); `npm run build` OK; `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
 ### 2026-12-09 20:15 — Raport & Istoric Stopuri (Alerte + Dispecerat) + Re-activare completă `Love Sushi` (23 locații) în Monitorizare
 - **Autor:** Antigravity
 - **Ce s-a făcut:**

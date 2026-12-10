@@ -27,7 +27,10 @@ import {
   ChevronDown,
   ChevronUp,
   Image as ImageIcon,
-  ArrowUpDown
+  ArrowUpDown,
+  Download,
+  TrendingUp,
+  TrendingDown
 } from 'lucide-react'
 import { useTheme } from '../lib/ThemeContext'
 import { useLanguage } from '../lib/LanguageContext'
@@ -38,6 +41,8 @@ import BrandAvatar, { getBrandInfo, cleanRestaurantName } from '../components/Br
 import OrderDetailsModal from '../components/OrderDetailsModal'
 import { getProductImage } from '../lib/productImages'
 import { getApiUrl, fetchJsonDedup } from '../lib/api'
+import { exportSheetsToExcel } from '../lib/excelExport'
+import { getCanonicalCity } from '../lib/orderUtils'
 
 const AUTHORITATIVE_BRANDS = ['Roll Master', 'Poki Woki', 'Love Sushi', 'Smash Me', 'Crunch']
 
@@ -334,6 +339,8 @@ export default function Reputation() {
   }
 
   const [reviewsData, setReviewsData] = useState({ reviews: [], kpis: null, ratings_by_restaurant: {} })
+  const [activeView, setActiveView] = useState('reviews') // 'reviews' | 'ratings'
+  const [ratingsSort, setRatingsSort] = useState({ key: 'avg', direction: 'desc' })
   const [reviewsLoading, setReviewsLoading] = useState(false)
   const [selectedOrderForModal, setSelectedOrderForModal] = useState(null)
   const [selectedPhotoModal, setSelectedPhotoModal] = useState(null)
@@ -767,6 +774,101 @@ export default function Reputation() {
   const startIndex = (safePage - 1) * rowsPerPage
   const paginatedReviews = filteredReviews.slice(startIndex, startIndex + rowsPerPage)
 
+  // Live Platform Ratings per active restaurant (Glovo /10, Wolt /10, Bolt /5) — sourced directly from Supabase rating_history
+  const platformRatingRows = useMemo(() => {
+    const rMap = reviewsData.ratings_by_restaurant || {}
+    const q = search.trim().toLowerCase()
+    const rows = []
+    for (const r of (restaurants || [])) {
+      if (!r || r.is_active === false) continue
+      const bName = deduceBrandName(r)
+      const cCanon = getCanonicalCity(r.city || r.name || '')
+      if (hasScopeRestrictions) {
+        if (cCanon && !canAccessCity(cCanon)) continue
+        if (bName && !canAccessBrand(bName)) continue
+        if (!canAccessRestaurant(r.id)) continue
+      }
+      if (activeBrand !== 'all' && bName !== activeBrand) continue
+      const cleanName = cleanRestaurantName(r.name || '')
+      if (q && !`${cleanName} ${cCanon} ${bName}`.toLowerCase().includes(q)) continue
+
+      const platObj = rMap[r.id] || {}
+      const glovo = platObj.glovo || null
+      const wolt = platObj.wolt || null
+      const bolt = platObj.bolt || null
+
+      const gScore = glovo?.rating > 0 ? Number(glovo.rating) : null
+      const wScore = wolt?.rating > 0 ? Number(wolt.rating) : null
+      const bScore = bolt?.rating > 0 ? Number(bolt.rating) : null
+
+      // Normalized /10 composite across available platforms (Bolt /5 -> *2)
+      const normScores = []
+      if (gScore !== null) normScores.push(gScore <= 5 ? gScore * 2 : gScore)
+      if (wScore !== null) normScores.push(wScore <= 5 ? wScore * 2 : wScore)
+      if (bScore !== null) normScores.push(bScore <= 5 ? bScore * 2 : bScore)
+      const avg10 = normScores.length > 0 ? Number((normScores.reduce((a, b) => a + b, 0) / normScores.length).toFixed(2)) : null
+
+      const latestTs = [glovo?.recorded_at, wolt?.recorded_at, bolt?.recorded_at]
+        .filter(Boolean)
+        .sort()
+        .pop() || null
+
+      rows.push({
+        id: r.id,
+        restaurant: r,
+        name: cleanName,
+        city: cCanon || r.city || '',
+        brand: bName,
+        glovo,
+        wolt,
+        bolt,
+        gScore,
+        wScore,
+        bScore,
+        avg10,
+        latestTs
+      })
+    }
+
+    const dir = ratingsSort.direction === 'asc' ? 1 : -1
+    rows.sort((a, b) => {
+      if (ratingsSort.key === 'name') return a.name.localeCompare(b.name) * dir
+      if (ratingsSort.key === 'glovo') return ((a.gScore ?? -1) - (b.gScore ?? -1)) * dir
+      if (ratingsSort.key === 'wolt') return ((a.wScore ?? -1) - (b.wScore ?? -1)) * dir
+      if (ratingsSort.key === 'bolt') return ((a.bScore ?? -1) - (b.bScore ?? -1)) * dir
+      return ((a.avg10 ?? -1) - (b.avg10 ?? -1)) * dir
+    })
+    return rows
+  }, [restaurants, reviewsData.ratings_by_restaurant, hasScopeRestrictions, canAccessCity, canAccessBrand, canAccessRestaurant, activeBrand, search, ratingsSort])
+
+  const toggleRatingsSort = (key) => {
+    setRatingsSort(prev => ({
+      key,
+      direction: prev.key === key && prev.direction === 'desc' ? 'asc' : 'desc'
+    }))
+  }
+
+  const handleExportPlatformRatings = async () => {
+    const tr = (ro, en, ru) => (language === 'ru' ? ru : language === 'en' ? en : ro)
+    const rows = platformRatingRows.map((row, idx) => ({
+      '#': idx + 1,
+      [tr('Oraș', 'City', 'Город')]: row.city,
+      [tr('Restaurant', 'Restaurant', 'Точка')]: row.name,
+      [tr('Brand', 'Brand', 'Бренд')]: row.brand,
+      'Glovo (/10)': row.gScore ?? '—',
+      [tr('Glovo Recenzii', 'Glovo Reviews', 'Glovo Отзывов')]: row.glovo?.review_count ?? '—',
+      'Wolt (/10)': row.wScore ?? '—',
+      [tr('Wolt Recenzii', 'Wolt Reviews', 'Wolt Отзывов')]: row.wolt?.review_count ?? '—',
+      'Bolt (/5)': row.bScore ?? '—',
+      [tr('Bolt Recenzii', 'Bolt Reviews', 'Bolt Отзывов')]: row.bolt?.review_count ?? '—',
+      [tr('Medie (/10)', 'Avg (/10)', 'Средний (/10)')]: row.avg10 ?? '—'
+    }))
+    await exportSheetsToExcel(
+      [{ name: tr('Rating Platforme', 'Platform Ratings', 'Рейтинги Платформ'), rows }],
+      `getapp-rating-platforme-${new Date().toISOString().slice(0, 10)}.xlsx`
+    )
+  }
+
   return (
     <div className="flex flex-col w-full space-y-3 pb-6">
       {/* Hidden Excel/CSV Input for Mecanismul 1 */}
@@ -813,7 +915,7 @@ export default function Reputation() {
               placeholder={L.searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className={`w-full pl-8 pr-4 h-8 text-xs font-medium rounded-full border outline-none transition-all ${
+              className={`w-full pl-8 pr-4 h-8 text-[16px] sm:text-xs font-medium rounded-full border outline-none transition-all ${
                 isDark
                   ? 'bg-[#1C1C1E] border-white/[0.12] text-white placeholder-[#8E8E93] focus:border-[#10B981]'
                   : 'bg-white border-black/[0.10] text-[#1D1D1F] placeholder-[#636366] focus:border-[#047857] shadow-2xs'
@@ -871,8 +973,8 @@ export default function Reputation() {
         </div>
       </div>
 
-      {/* BRAND SEGMENTED CONTROL — Apple Tahoe Pill Track */}
-      <div className="flex flex-wrap items-center gap-2 w-full">
+      {/* BRAND SEGMENTED CONTROL + VIEW SWITCHER — Apple Tahoe Pill Track */}
+      <div className="flex flex-wrap items-center justify-between gap-2 w-full">
         <div role="group" className="apple-segmented max-w-full overflow-x-auto">
           {allBrands.map(brand => {
             const isActive = activeBrand === brand
@@ -897,15 +999,49 @@ export default function Reputation() {
             )
           })}
         </div>
+
+        <div role="group" className="apple-segmented shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveView('reviews')}
+            className={`apple-segment !h-[28px] !px-3 !text-[11.5px] ${activeView === 'reviews' ? 'apple-segment-active' : ''}`}
+          >
+            <MessageSquare size={12} />
+            <span>{language === 'ru' ? 'Отзывы клиентов' : language === 'en' ? 'Customer Reviews' : 'Recenzii Clienți'}</span>
+            <span className="text-[10.5px] tabular-nums opacity-70">{scopedKpis.total_reviews}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView('ratings')}
+            className={`apple-segment !h-[28px] !px-3 !text-[11.5px] ${activeView === 'ratings' ? 'apple-segment-active' : ''}`}
+          >
+            <Star size={12} className="text-amber-500 fill-amber-500" />
+            <span>{language === 'ru' ? 'Рейтинги платформ' : language === 'en' ? 'Platform Ratings' : 'Rating-uri Platforme'}</span>
+            <span className="text-[10.5px] tabular-nums opacity-70">{platformRatingRows.filter(r => r.avg10 !== null).length}</span>
+          </button>
+        </div>
       </div>
 
       {/* 4 APPLE METRIC CARDS — Compact Laptop Rhythm */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5">
-        <div className={`px-3.5 py-2.5 rounded-2xl border flex flex-col justify-between gap-1.5 ${
-          isDark ? 'bg-slate-900 border-white/[0.09] text-white' : 'bg-white border-black/[0.06] text-[#1D1D1F]'
-        }`}>
-          <div className="text-[11.5px] font-medium text-[#48484A] dark:text-[#AEAEB2]">
-            {L.kpiAvgTitle}
+        <button
+          type="button"
+          onClick={() => setActiveView(v => v === 'ratings' ? 'reviews' : 'ratings')}
+          className={`text-left px-3.5 py-2.5 rounded-2xl border flex flex-col justify-between gap-1.5 transition-all cursor-pointer ${
+            activeView === 'ratings'
+              ? (isDark ? 'bg-slate-900 border-emerald-500/60 text-white ring-1 ring-emerald-500/30' : 'bg-white border-[#047857]/50 text-[#1D1D1F] ring-1 ring-[#047857]/20')
+              : (isDark ? 'bg-slate-900 border-white/[0.09] hover:border-white/20 text-white' : 'bg-white border-black/[0.06] hover:border-black/15 text-[#1D1D1F]')
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 w-full">
+            <span className="text-[11.5px] font-medium text-[#48484A] dark:text-[#AEAEB2]">
+              {L.kpiAvgTitle}
+            </span>
+            <span className="text-[10px] font-semibold text-[#047857] dark:text-[#34D399]">
+              {activeView === 'ratings'
+                ? (language === 'ru' ? 'Открыто' : language === 'en' ? 'Active' : 'Deschis')
+                : (language === 'ru' ? 'По точкам →' : language === 'en' ? 'By store →' : 'Pe locații →')}
+            </span>
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/12 text-[11.5px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
@@ -921,7 +1057,7 @@ export default function Reputation() {
               {reviewsData.kpis?.avg_bolt_rating ?? reviewsData.kpis?.avg_bolt ?? '—'}
             </span>
           </div>
-        </div>
+        </button>
 
         <div className={`px-3.5 py-2.5 rounded-2xl border flex flex-col justify-between gap-1 ${
           isDark ? 'bg-slate-900 border-white/[0.09] text-white' : 'bg-white border-black/[0.06] text-[#1D1D1F]'
@@ -968,6 +1104,140 @@ export default function Reputation() {
         </div>
       </div>
 
+      {activeView === 'ratings' ? (
+        <div className={`rounded-2xl shadow-sm border overflow-hidden flex flex-col ${
+          isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
+        }`}>
+          <div className="px-4 py-2.5 border-b border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+              <Star size={14} className="text-amber-500 fill-amber-500" />
+              <span>
+                {language === 'ru'
+                  ? 'Живые рейтинги платформ доставки (Glovo · Wolt · Bolt)'
+                  : language === 'en'
+                    ? 'Live Delivery Platform Ratings (Glovo · Wolt · Bolt)'
+                    : 'Rating-uri Live Platforme Livrare (Glovo · Wolt · Bolt)'}
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold tabular-nums bg-black/[0.05] dark:bg-white/10 text-slate-600 dark:text-slate-300">
+                {platformRatingRows.length}
+              </span>
+            </div>
+            {platformRatingRows.length > 0 && (
+              <button
+                type="button"
+                onClick={handleExportPlatformRatings}
+                className="apple-btn-secondary !h-[28px] !px-2.5 !text-[11px]"
+              >
+                <Download size={12} />
+                <span>Excel</span>
+              </button>
+            )}
+          </div>
+
+          <div className="w-full overflow-x-auto custom-scrollbar">
+            <table className="w-full text-left border-collapse min-w-[680px]">
+              <thead className={`text-[11px] font-bold uppercase tracking-wider sticky top-0 z-10 select-none border-b ${
+                isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'
+              }`}>
+                <tr>
+                  <th className="px-3 py-2.5 w-10 text-center">#</th>
+                  <th onClick={() => toggleRatingsSort('name')} className="px-3 py-2.5 cursor-pointer hover:text-emerald-600 dark:hover:text-emerald-400">
+                    {language === 'ru' ? 'Точка и Бренд' : language === 'en' ? 'Store & Brand' : 'Locație & Brand'}
+                    {ratingsSort.key === 'name' && <span className="ml-1 text-emerald-600">{ratingsSort.direction === 'asc' ? '▲' : '▼'}</span>}
+                  </th>
+                  <th onClick={() => toggleRatingsSort('glovo')} className="px-3 py-2.5 text-center w-32 cursor-pointer hover:text-emerald-600 dark:hover:text-emerald-400">
+                    <span className="inline-flex items-center justify-center gap-1">
+                      <PlatformLogo platform="glovo" size={13} /> Glovo (/10)
+                      {ratingsSort.key === 'glovo' && <span className="text-emerald-600">{ratingsSort.direction === 'asc' ? '▲' : '▼'}</span>}
+                    </span>
+                  </th>
+                  <th onClick={() => toggleRatingsSort('wolt')} className="px-3 py-2.5 text-center w-32 cursor-pointer hover:text-emerald-600 dark:hover:text-emerald-400">
+                    <span className="inline-flex items-center justify-center gap-1">
+                      <PlatformLogo platform="wolt" size={13} /> Wolt (/10)
+                      {ratingsSort.key === 'wolt' && <span className="text-emerald-600">{ratingsSort.direction === 'asc' ? '▲' : '▼'}</span>}
+                    </span>
+                  </th>
+                  <th onClick={() => toggleRatingsSort('bolt')} className="px-3 py-2.5 text-center w-32 cursor-pointer hover:text-emerald-600 dark:hover:text-emerald-400">
+                    <span className="inline-flex items-center justify-center gap-1">
+                      <PlatformLogo platform="bolt" size={13} /> Bolt (/5)
+                      {ratingsSort.key === 'bolt' && <span className="text-emerald-600">{ratingsSort.direction === 'asc' ? '▲' : '▼'}</span>}
+                    </span>
+                  </th>
+                  <th onClick={() => toggleRatingsSort('avg')} className="px-3 py-2.5 text-right w-28 cursor-pointer hover:text-emerald-600 dark:hover:text-emerald-400">
+                    {language === 'ru' ? 'Средний (/10)' : language === 'en' ? 'Avg (/10)' : 'Medie (/10)'}
+                    {ratingsSort.key === 'avg' && <span className="ml-1 text-emerald-600">{ratingsSort.direction === 'asc' ? '▲' : '▼'}</span>}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y text-[13px] ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
+                {platformRatingRows.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="px-6 py-12 text-center text-slate-500 text-xs">
+                      {language === 'ru' ? 'Нет точек по выбранным фильтрам.' : language === 'en' ? 'No locations match the selected filters.' : 'Nicio locație conform filtrelor selectate.'}
+                    </td>
+                  </tr>
+                ) : platformRatingRows.map((row, idx) => {
+                  const renderPlatCell = (item, maxScale) => {
+                    if (!item || !(Number(item.rating) > 0)) {
+                      return <span className="text-slate-300 dark:text-slate-600">—</span>
+                    }
+                    const val = Number(item.rating)
+                    const pct = maxScale === 5 ? (val / 5) * 10 : (val <= 5 ? val * 2 : val)
+                    const tone = pct >= 9.0
+                      ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                      : pct >= 8.0
+                        ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                        : 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
+                    return (
+                      <div className="inline-flex flex-col items-center gap-0.5">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold tabular-nums ${tone}`}>
+                          <span>{val.toFixed(1)}</span>
+                          {item.change_direction === 'up' && <TrendingUp size={11} className="text-emerald-600 dark:text-emerald-400" />}
+                          {item.change_direction === 'down' && <TrendingDown size={11} className="text-rose-500" />}
+                        </span>
+                        {item.review_count > 0 && (
+                          <span className="text-[10px] text-slate-400 tabular-nums">
+                            {item.review_count} {language === 'ru' ? 'отз.' : language === 'en' ? 'rev.' : 'rec.'}
+                          </span>
+                        )}
+                      </div>
+                    )
+                  }
+                  return (
+                    <tr key={row.id} className={isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50/80'}>
+                      <td className="px-3 py-2.5 text-center text-[11px] font-medium text-slate-400 tabular-nums">{idx + 1}</td>
+                      <td className="px-3 py-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <BrandAvatar brand={row.restaurant} size={26} className="rounded-full shrink-0" />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[13px] text-slate-900 dark:text-white leading-tight truncate">{row.name}</div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{row.city} · {row.brand}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-center">{renderPlatCell(row.glovo, 10)}</td>
+                      <td className="px-3 py-2.5 text-center">{renderPlatCell(row.wolt, 10)}</td>
+                      <td className="px-3 py-2.5 text-center">{renderPlatCell(row.bolt, 5)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        {row.avg10 !== null ? (
+                          <span className={`font-bold text-[13px] ${
+                            row.avg10 >= 9.0 ? 'text-emerald-600 dark:text-emerald-400' : row.avg10 >= 8.0 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'
+                          }`}>
+                            {row.avg10.toFixed(2)}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300 dark:text-slate-600">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+      <>
       {/* FILTER BAR — Apple Segmented Controls (zero stacked neon pills) */}
       <div className={`px-3 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 ${
         isDark ? 'bg-slate-900 border-white/[0.09]' : 'bg-white border-black/[0.06]'
@@ -1566,6 +1836,8 @@ export default function Reputation() {
           </div>
         </div>
       </div>
+      </>
+      )}
 
       {/* Modal Detalii Bon iiko */}
       <OrderDetailsModal
