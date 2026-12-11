@@ -5,7 +5,7 @@ import { maskCustomerName, maskPhone } from '../src/lib/orderUtils.js'
 import { isRestaurantWorkingNow, isScheduledHoursMessage, doesUserMatchRestaurantStop } from '../lib/live-platform-checkers.js'
 import { resolveExactKitchen } from '../lib/restaurant-locations.js'
 import { parseGoogleBusinessEmail, repairReviewCityAndBranch } from '../lib/google-reviews-parser.js'
-import { groupOlapRowsToOrders, resolveOlapKitchen } from '../lib/syrve-olap-instore.js'
+import { groupOlapRowsToOrders, resolveOlapKitchen, classifyOlapChannelAndBrand, buildMultiDayOlapPlan, mergeDispatchPeriodSlices } from '../lib/syrve-olap-instore.js'
 
 test('Seam 1 (Product Photos): P_ / PW_ sushi & poki dishes never receive Smash Me /7601594/ photos', () => {
   const puiCrunch = getProductImage('P_Pui crunch in sos tom yum cu portocale', 'Roll Master')
@@ -223,4 +223,52 @@ test('Seam 7 (Syrve OLAP In-Store Orders): conception mapping, split-payment mer
   assert.equal(smashOut[0].brand_name, 'Smash Me')
   assert.equal(smashOut[0].restaurant_id, 'r_sm_cj')
   assert.equal(smashOut[0].restaurant_city, 'CLUJ-NAPOCA')
+})
+
+test('Seam 8 (Multi-Day OLAP Full Sales & Dispatch Parity): channel/brand classifier, exact range plan & zero-overlap slice merge', () => {
+  assert.deepEqual(
+    classifyOlapChannelAndBrand({ 'Delivery.IsDelivery': 'DELIVERY_ORDER', 'Delivery.SourceKey': 'Glovo', OrderType: 'GLOVO_PW Livrare' }, null, 'gourmand'),
+    { channel: 'glovo', brand: 'Poki Woki' }
+  )
+  assert.deepEqual(
+    classifyOlapChannelAndBrand({ 'Delivery.IsDelivery': 'DELIVERY_ORDER', 'Delivery.SourceKey': 'Bolt Food', OrderType: 'BOLT_LS Livrare' }, null, 'gourmand'),
+    { channel: 'bolt', brand: 'Love Sushi' }
+  )
+  assert.deepEqual(
+    classifyOlapChannelAndBrand({ 'Delivery.IsDelivery': 'DELIVERY_ORDER', 'Delivery.SourceKey': 'kiosk_cj', OrderType: 'PICKUP' }, null, 'smashme'),
+    { channel: 'kiosk', brand: 'Smash Me' }
+  )
+  assert.deepEqual(
+    classifyOlapChannelAndBrand({ 'Delivery.IsDelivery': 'DELIVERY_ORDER', 'Delivery.SourceKey': 'Bolt Food', OrderType: 'Crunch Bolt Livrare' }, null, 'smashme'),
+    { channel: 'bolt', brand: 'Crunch' }
+  )
+  assert.deepEqual(
+    classifyOlapChannelAndBrand({ 'Delivery.IsDelivery': 'ORDER_WITHOUT_DELIVERY', 'Delivery.SourceKey': null, OrderType: 'LA PACHET' }, { defaultBrand: 'Poki Woki' }, 'gourmand'),
+    { channel: 'casierie', brand: 'Poki Woki' }
+  )
+
+  // Range plan: this_month (Dec 1..11) must query OLAP Dec 1..11 (excl) + live Dec 11 (never truncate at 10 days!)
+  const monthPlan = buildMultiDayOlapPlan({ periodKey: 'this_month', fromYmd: '2026-12-01', toYmd: '2026-12-11', roTodayStr: '2026-12-11' })
+  assert.equal(monthPlan.useOlap, true)
+  assert.equal(monthPlan.olapFromDay, '2026-12-01')
+  assert.equal(monthPlan.olapToDayExcl, '2026-12-11')
+  assert.equal(monthPlan.includeLiveToday, true)
+
+  const lastMonthPlan = buildMultiDayOlapPlan({ periodKey: 'last_month', fromYmd: '2026-11-01', toYmd: '2026-11-30', roTodayStr: '2026-12-11' })
+  assert.equal(lastMonthPlan.olapFromDay, '2026-11-01')
+  assert.equal(lastMonthPlan.olapToDayExcl, '2026-12-01')
+  assert.equal(lastMonthPlan.includeLiveToday, false)
+
+  // Slice merge must ONLY fold today's orders (ignoring yesterday orders already inside olapSlices)
+  const merged = mergeDispatchPeriodSlices({
+    olapSlices: [{ restaurant_id: 'r1', restaurant_name: 'BRASOV (Roll Master)', city: 'BRASOV', kitchen_key: 'BRASOV', brand: 'Roll Master', channel: 'glovo', count: 100, revenue: 12000, grossRevenue: 14000 }],
+    liveTodayOrders: [
+      { restaurant_id: 'r1', restaurant_name: 'BRASOV (Roll Master)', restaurant_city: 'BRASOV', brand_name: 'Roll Master', platform: 'glovo', channel_type: 'aggregator', total_amount: 150, gross_amount: 170, placed_at: '2026-12-11T10:30:00.000Z', stage: 'delivered' },
+      { restaurant_id: 'r1', restaurant_name: 'BRASOV (Roll Master)', restaurant_city: 'BRASOV', brand_name: 'Roll Master', platform: 'glovo', channel_type: 'aggregator', total_amount: 999, gross_amount: 999, placed_at: '2026-12-10T18:00:00.000Z', stage: 'delivered' }
+    ],
+    roTodayStr: '2026-12-11'
+  })
+  assert.equal(merged.length, 1)
+  assert.equal(merged[0].count, 101, 'Must add only today order (100 + 1), never double-count yesterday')
+  assert.equal(merged[0].revenue, 12150)
 })

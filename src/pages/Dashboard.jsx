@@ -837,7 +837,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div className="flex-1 grid grid-cols-2 md:grid-cols-4 gap-2.5">
+        <div className={`flex-1 grid grid-cols-2 md:grid-cols-4 gap-2.5 transition-opacity duration-150 ${salesLoading && salesData?.period?.key !== selectedPeriod ? 'opacity-55' : 'opacity-100'}`}>
           {/* Card 1: Total Volume */}
           <div className={`px-3.5 py-2.5 rounded-2xl shadow-sm border flex flex-col justify-between transition-colors ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
             }`}>

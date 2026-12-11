@@ -18,7 +18,7 @@ import { runFullLivePlatformScan, sendTelegramStopAlert, isRestaurantWorkingNow 
 import { resolveExactKitchen } from '../../lib/restaurant-locations.js'
 import { auditSingleRestaurantMenu, loadProductHistoryRegistry, lookupSyrveProductInfo } from '../../lib/menu-audit.js'
 import { parseGoogleBusinessEmail, repairReviewCityAndBranch } from '../../lib/google-reviews-parser.js'
-import { fetchSyrveOlapInStoreOrders } from '../../lib/syrve-olap-instore.js'
+import { fetchSyrveOlapInStoreOrders, fetchSyrveOlapFullSalesSummary, buildMultiDayOlapPlan, mergeDispatchPeriodSlices } from '../../lib/syrve-olap-instore.js'
 
 const fastWithTimeout = (promise, ms = 1400) => Promise.race([
   promise,
@@ -2091,6 +2091,30 @@ export default async (req, context) => {
         : `raw_period_${effectivePeriodKey}_${fromYmd || ''}_${toYmd || ''}`
       const cachedRawPeriod = liveDispatchCache.get(basePeriodCacheKey)
 
+      // Launch authoritative multi-day Syrve OLAP v2 cube in parallel (0ms added latency, 1:1 iiko across full week/month/year!)
+      const dispatchHistCutoff = salesHistoryCacheStatic?.cutoff_date || '2026-11-23'
+      const dispatchHistBucket = (effectivePeriodKey === 'this_year' && dispatchHistCutoff.slice(0, 4) === roDateStr.slice(0, 4))
+        ? salesHistoryCacheStatic?.buckets?.this_year_hist
+        : (effectivePeriodKey === 'all' ? salesHistoryCacheStatic?.buckets?.all_hist : null)
+      const dispatchOlapPlan = (!targetSyrveDay && !searchFilter && !zonesOnly)
+        ? buildMultiDayOlapPlan({
+            periodKey: effectivePeriodKey,
+            fromYmd,
+            toYmd,
+            roTodayStr: roDateStr,
+            histCutoffDay: dispatchHistCutoff,
+            hasHistBucket: Boolean(dispatchHistBucket)
+          })
+        : { useOlap: false }
+      const dispatchOlapPromise = (dispatchOlapPlan.useOlap && dispatchOlapPlan.olapFromDay && dispatchOlapPlan.olapToDayExcl)
+        ? fetchSyrveOlapFullSalesSummary({
+            fromDay: dispatchOlapPlan.olapFromDay,
+            toDayExclusive: dispatchOlapPlan.olapToDayExcl,
+            allRests,
+            includeProducts: false
+          }).catch(() => ({ ok: false, buckets: [], slices: [], topProducts: [] }))
+        : Promise.resolve({ ok: false, buckets: [], slices: [], topProducts: [] })
+
       if (cachedRawPeriod && (Date.now() - cachedRawPeriod.timestamp < dispatchCacheTtl)) {
         rawOrders = cachedRawPeriod.data
       } else if (searchFilter) {
@@ -2195,7 +2219,7 @@ export default async (req, context) => {
             cur.setDate(cur.getDate() + 1)
           }
         }
-        const syrveDaysToFetch = customDays.slice(-7)
+        const syrveDaysToFetch = dispatchOlapPlan.useOlap ? customDays.slice(-2) : customDays.slice(-7)
         const syrveBatches = []
         for (let i = 0; i < syrveDaysToFetch.length; i += 4) {
           const chunk = syrveDaysToFetch.slice(i, i + 4)
@@ -3340,20 +3364,69 @@ export default async (req, context) => {
         delete z._sumKm
       }
 
+      // Authoritative multi-day period KPIs + per-location slices (1:1 parity with Dashboard & iiko OLAP)
+      let dispatchPeriodSlices = null
+      let kpiSalesFinal = totalSalesToday
+      let kpiGrossFinal = totalGrossSalesToday
+      let kpiOrdersFinal = todayOrdersCount
+      let kpiKioskFinal = kioskCount
+      let kpiCasierieFinal = casierieCount
+      let kpiAggFinal = aggregatorsCount
+      let kpiOwnFinal = ownDeliveryCount
+
+      if (dispatchOlapPlan.useOlap) {
+        const dispatchOlapData = await dispatchOlapPromise
+        if (dispatchOlapData?.ok || !dispatchOlapPlan.olapFromDay || dispatchHistBucket) {
+          const allSlices = mergeDispatchPeriodSlices({
+            olapSlices: dispatchOlapData?.slices || [],
+            liveTodayOrders: dispatchOlapPlan.includeLiveToday ? enrichedOrders : [],
+            roTodayStr: roDateStr,
+            histBucket: dispatchOlapPlan.bypassHistBucket ? null : dispatchHistBucket,
+            restMap,
+            getCanonicalCity,
+            resolveExactKitchen
+          })
+          const matchServerChannel = (ch) => {
+            if (!channelFilter || channelFilter === 'all') return true
+            const cf = String(channelFilter).toLowerCase()
+            if (cf === 'kiosk') return ch === 'kiosk'
+            if (cf === 'casierie' || cf === 'in-store' || cf === 'pos') return ch === 'casierie'
+            if (cf === 'aggregators') return ch === 'glovo' || ch === 'wolt' || ch === 'bolt'
+            if (cf === 'own' || cf === 'own_delivery' || cf === 'direct') return ch === 'direct'
+            return ch === cf
+          }
+          const filteredSlices = allSlices.filter(sl => {
+            if (targetCityCanon && sl.city !== targetCityCanon) return false
+            if (brandFilter && brandFilter !== 'all' && sl.brand !== brandFilter) return false
+            if (restaurantFilter && restaurantFilter !== 'all' && sl.restaurant_id !== restaurantFilter) return false
+            if (!matchServerChannel(sl.channel)) return false
+            return true
+          })
+          dispatchPeriodSlices = filteredSlices
+          kpiSalesFinal = filteredSlices.reduce((s, sl) => s + (Number(sl.revenue) || 0), 0)
+          kpiGrossFinal = filteredSlices.reduce((s, sl) => s + (Number(sl.grossRevenue) || Number(sl.revenue) || 0), 0)
+          kpiOrdersFinal = filteredSlices.reduce((s, sl) => s + (Number(sl.count) || 0), 0)
+          kpiKioskFinal = filteredSlices.filter(sl => sl.channel === 'kiosk').reduce((s, sl) => s + sl.count, 0)
+          kpiCasierieFinal = filteredSlices.filter(sl => sl.channel === 'casierie').reduce((s, sl) => s + sl.count, 0)
+          kpiAggFinal = filteredSlices.filter(sl => sl.channel === 'glovo' || sl.channel === 'wolt' || sl.channel === 'bolt').reduce((s, sl) => s + sl.count, 0)
+          kpiOwnFinal = filteredSlices.filter(sl => sl.channel === 'direct').reduce((s, sl) => s + sl.count, 0)
+        }
+      }
+
       const responsePayload = {
         success: true,
         period: periodInfo.key,
         period_label: periodInfo.label,
         period_date_range: periodInfo.dateRange,
         kpis: {
-          today_sales: parseFloat(totalSalesToday.toFixed(2)),
-          today_gross_sales: parseFloat(totalGrossSalesToday.toFixed(2)),
-          today_discount_amount: parseFloat(Math.max(0, totalGrossSalesToday - totalSalesToday).toFixed(2)),
-          today_orders_count: todayOrdersCount,
-          kiosk_count: kioskCount,
-          casierie_count: casierieCount,
-          aggregators_count: aggregatorsCount,
-          own_delivery_count: ownDeliveryCount,
+          today_sales: parseFloat(kpiSalesFinal.toFixed(2)),
+          today_gross_sales: parseFloat(kpiGrossFinal.toFixed(2)),
+          today_discount_amount: parseFloat(Math.max(0, kpiGrossFinal - kpiSalesFinal).toFixed(2)),
+          today_orders_count: kpiOrdersFinal,
+          kiosk_count: kpiKioskFinal,
+          casierie_count: kpiCasierieFinal,
+          aggregators_count: kpiAggFinal,
+          own_delivery_count: kpiOwnFinal,
           active_in_kitchen: activeInKitchenCount,
           waiting_courier: waitingCourierCount,
           on_way_count: onWayCount,
@@ -3364,6 +3437,7 @@ export default async (req, context) => {
           avg_delivery_time: avg(deliveryTimes),
           avg_total_time: avg(totalTimes)
         },
+        period_slices: dispatchPeriodSlices,
         orders: enrichedOrders,
         stop_matrix: stopMatrix,
         stop_audit_log: stopAuditLog,
@@ -4050,7 +4124,7 @@ export default async (req, context) => {
       // Guard against month-rollover leak: only use this_month_hist if cutoff is in the SAME YYYY-MM!
       const isSameMonthAsCutoff = histCutoffDay.slice(0, 7) === roNowStr.slice(0, 7)
       const isSameYearAsCutoff = histCutoffDay.slice(0, 4) === roNowStr.slice(0, 4)
-      const histBucket = (matchedBucketPeriod === 'last_month' && isSameMonthAsCutoff)
+      let histBucket = (matchedBucketPeriod === 'last_month' && isSameMonthAsCutoff)
         ? salesHistoryCache?.buckets?.last_month
         : (matchedBucketPeriod === 'this_month' && isSameMonthAsCutoff)
           ? salesHistoryCache?.buckets?.this_month_hist
@@ -4130,6 +4204,19 @@ export default async (req, context) => {
         return out
       }
 
+      let olapExecData = null
+      let usedFastOlapMultiDay = false
+      const execOlapPlan = !targetSyrveDay
+        ? buildMultiDayOlapPlan({
+            periodKey: matchedBucketPeriod,
+            fromYmd: periodInfo.fromYmd,
+            toYmd: periodInfo.toYmd,
+            roTodayStr: roNowStr,
+            histCutoffDay,
+            hasHistBucket: Boolean(histBucket)
+          })
+        : { useOlap: false }
+
       if (targetSyrveDay) {
         if (targetSyrveDay <= roNowStr) {
           const liveDayOrders = await fetchLiveAndWebhookOrdersForDay(targetSyrveDay, rests)
@@ -4139,7 +4226,34 @@ export default async (req, context) => {
             sales.push(lo)
           }
         }
-      } else if (matchedBucketPeriod !== 'last_month') {
+      } else if (execOlapPlan.useOlap) {
+        const [olapRes, liveTodayRows] = await Promise.all([
+          (execOlapPlan.olapFromDay && execOlapPlan.olapToDayExcl)
+            ? fetchSyrveOlapFullSalesSummary({
+                fromDay: execOlapPlan.olapFromDay,
+                toDayExclusive: execOlapPlan.olapToDayExcl,
+                allRests: rests,
+                includeProducts: !hasAnyFilter
+              }).catch(() => ({ ok: false, buckets: [], slices: [], topProducts: [] }))
+            : Promise.resolve({ ok: true, buckets: [], slices: [], topProducts: [] }),
+          execOlapPlan.includeLiveToday
+            ? fetchLiveAndWebhookOrdersForDay(roNowStr, rests).catch(() => [])
+            : Promise.resolve([])
+        ])
+
+        if (olapRes?.ok || !execOlapPlan.olapFromDay) {
+          usedFastOlapMultiDay = true
+          olapExecData = olapRes
+          if (execOlapPlan.bypassHistBucket) histBucket = null
+          for (const { o: lo, bk: baseKey } of filterValidLiveOrders(liveTodayRows)) {
+            if (seenOrderIds.has(baseKey)) continue
+            seenOrderIds.add(baseKey)
+            sales.push(lo)
+          }
+        }
+      }
+
+      if (!targetSyrveDay && !usedFastOlapMultiDay && matchedBucketPeriod !== 'last_month') {
         try {
           // Dynamically fetch EVERY SINGLE missing live day from Syrve + indexed webhooks (zero stale gaps!)
           let daysToFetch = []
@@ -4257,7 +4371,7 @@ export default async (req, context) => {
         } catch (_) { }
       }
 
-      if (sales.length === 0 && !histBucket) {
+      if (sales.length === 0 && !histBucket && !usedFastOlapMultiDay) {
         try {
           let baseQuery = supabase
             .from('platform_sales')
@@ -4447,6 +4561,65 @@ export default async (req, context) => {
                 }
               }
             }
+          }
+        }
+      }
+
+      if (olapExecData?.buckets?.length > 0) {
+        for (const b of olapExecData.buckets) {
+          const rest = restMap[b.restaurant_id]
+          const ch = normalizeChannel(b.channel)
+          if (hasAnyFilter && !matchesExecFilter(rest, b.brand, b.city, ch, b.restaurant_id)) continue
+          const cnt = Number(b.count) || 0
+          const rev = Number(b.revenue) || 0
+          const gross = Number(b.grossRevenue || rev) || 0
+          totalOrders += cnt
+          sampleRevenue += rev
+          sampleGrossRevenue += gross
+
+          if (channelStats[ch]) {
+            channelStats[ch].count += cnt
+            channelStats[ch].revenue += rev
+            channelStats[ch].grossRevenue += gross
+          }
+          if (b.day && b.hour >= 0 && b.hour < 24) {
+            const [by, bm, bd] = b.day.split('-').map(Number)
+            if (by && bm && bd) {
+              const dow = (new Date(Date.UTC(by, bm - 1, bd)).getUTCDay() + 6) % 7
+              heatmapMatrix[dow][b.hour].count += cnt
+              heatmapMatrix[dow][b.hour].revenue += rev
+            }
+          }
+          if (!brandStats[b.brand]) brandStats[b.brand] = { count: 0, revenue: 0, grossRevenue: 0, color: '#3B82F6' }
+          brandStats[b.brand].count += cnt
+          brandStats[b.brand].revenue += rev
+          brandStats[b.brand].grossRevenue += gross
+
+          if (!cityStats[b.city]) cityStats[b.city] = { city: b.city, count: 0, revenue: 0, grossRevenue: 0, channels: {} }
+          cityStats[b.city].count += cnt
+          cityStats[b.city].revenue += rev
+          cityStats[b.city].grossRevenue += gross
+          cityStats[b.city].channels[ch] = (cityStats[b.city].channels[ch] || 0) + cnt
+
+          if (b.restaurant_id) {
+            if (!restStats[b.restaurant_id]) restStats[b.restaurant_id] = { count: 0, revenue: 0, grossRevenue: 0, channels: {} }
+            restStats[b.restaurant_id].count += cnt
+            restStats[b.restaurant_id].revenue += rev
+            restStats[b.restaurant_id].grossRevenue += gross
+            restStats[b.restaurant_id].channels[ch] = (restStats[b.restaurant_id].channels[ch] || 0) + cnt
+          }
+        }
+        if (!hasAnyFilter && Array.isArray(olapExecData.topProducts)) {
+          for (const tp of olapExecData.topProducts) {
+            const cleanName = String(tp.name || '')
+              .replace(/^(?:P_|PW_|RM_|SM_|IK_|LS_|[A-Z0-9]{1,3}_)\s*/i, '')
+              .replace(/\.$/, '')
+              .trim() || tp.name
+            if (!productStats[cleanName]) {
+              productStats[cleanName] = { name: cleanName, rawName: tp.name, brand: 'Roll Master', count: 0, revenue: 0, imageUrl: null }
+            }
+            productStats[cleanName].count += Number(tp.qty) || 0
+            productStats[cleanName].revenue += Number(tp.revenue) || 0
           }
         }
       }

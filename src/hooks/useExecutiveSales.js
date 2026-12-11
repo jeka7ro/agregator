@@ -4,8 +4,8 @@ import { useAuth } from '../lib/AuthContext'
 import { getCanonicalCity } from '../lib/orderUtils'
 import { getBrandInfo } from '../components/BrandAvatar'
 
-const SALES_CACHE_PREFIX = 'exec_sales_v6_'
-const SALES_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000 // 12h for instant 0ms SWR paint while live data revalidates
+const SALES_CACHE_PREFIX = 'exec_sales_v7_'
+const SALES_CACHE_MAX_AGE_MS = 10 * 60 * 1000 // 10 min for instant SWR paint while fresh OLAP/live data revalidates
 const inFlightSalesRequests = new Map()
 const memorySalesCache = new Map()
 
@@ -176,6 +176,8 @@ export function useExecutiveSales(period = 'this_month', limit = 2000, customRan
     if (cached) {
       setSalesData(cached)
       setLoading(false)
+    } else {
+      setLoading(true)
     }
     fetchSales()
     // Immutable historical periods never need background polling (0 wasted function invocations)

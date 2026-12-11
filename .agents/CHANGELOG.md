@@ -1,5 +1,16 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-11 11:30 — Fix calcul & viteză `Săpt. Curentă` / `Luna Curentă` / `Luna Trecută` (Syrve OLAP v2 complet + paritate 1:1 Dashboard ↔ Dispecerat)
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Extins [syrve-olap-instore.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/syrve-olap-instore.js) cu `fetchSyrveOlapFullSalesSummary`, `classifyOlapChannelAndBrand`, `buildMultiDayOlapPlan` și `mergeDispatchPeriodSlices`:** pentru perioadele multi-zi (`this_week`, `this_month`, `last_month`, `custom` multi-zi și gap-ul `this_year`/`all`), zilele finalizate (`< azi`) vin acum direct din cubul Syrve OLAP v2 (Gourmand + Smash Me în paralel, `~0.5–1.5s`, cache `12h`), combinat cu ziua curentă live fără overlap — eliminând timeout-urile Syrve Cloud (`batchSize=4` care pierdeau 4 din 5 zile pe `Săpt. Curentă`), trunchierea de `10` zile pe `Luna Curentă` (care tăia `1 Decembrie` și `567.000+ RON`) și limita `.limit(500)` din Dispecerat (care făcea `Săpt.` = `Luna` = `204.866 RON`).
+  - **Integrat în ambele backend-uri ([api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js), [api-server.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/api-server.js)):** `/api/sales/executive-summary` și `/api/dispatch/live` folosesc exact același cub autoritativ Syrve OLAP v2 + ziua live (Dispecerat returnează și `period_slices` pentru filtrare client-side exactă per oraș / locație fizică / brand / canal / rol RBAC).
+  - **Fix UX schimbare filtre și curățare cache vechi ([useExecutiveSales.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/hooks/useExecutiveSales.js), [useLiveDispatch.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/hooks/useLiveDispatch.js), [Dispatch.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/Dispatch.jsx), [Dashboard.jsx](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/pages/Dashboard.jsx)):** invalidat cache-ul browser vechi (`exec_sales_v6_` → `exec_sales_v7_`, TTL `10m`), cache `45s–120s` în `useLiveDispatch` pentru comutare instantă `Săpt. ↔ Luna`, consum direct `periodSlices` în KPI-urile și canalele din Dispecerat, și feedback vizual clar de tranziție la schimbarea perioadei.
+  - **Adăugat test de regresie Seam 8** în [seams-regression.test.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/tests/seams-regression.test.mjs).
+- **Fișiere:** `lib/syrve-olap-instore.js`, `netlify/functions/api.js`, `workers/src/api-server.js`, `src/hooks/useExecutiveSales.js`, `src/hooks/useLiveDispatch.js`, `src/pages/Dispatch.jsx`, `src/pages/Dashboard.jsx`, `tests/seams-regression.test.mjs`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** `node --check` OK; `node --test` (`8/8 PASS`); `npm run build` OK; `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
 ### 2026-12-10 21:26 — Fix coliziune orașe recenzii (Galați/Craiova vs nume străzi) & persistare `lastSyncAt` Gmail
 - **Autor:** Antigravity
 - **Ce s-a făcut:**

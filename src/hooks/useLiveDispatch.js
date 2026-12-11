@@ -34,6 +34,7 @@ function getInitialState(period, scopeKey = 'all') {
             period_label: parsed.period_label || 'Azi',
             period_date_range: parsed.period_date_range || '',
             kpis: parsed.kpis || DEFAULT_KPIS,
+            period_slices: null,
             orders: parsed.orders,
             stop_matrix: parsed.stop_matrix || [],
             stop_audit_log: parsed.stop_audit_log || []
@@ -48,6 +49,7 @@ function getInitialState(period, scopeKey = 'all') {
     period_label: 'Azi',
     period_date_range: '',
     kpis: { ...DEFAULT_KPIS },
+    period_slices: null,
     orders: [],
     stop_matrix: [],
     stop_audit_log: []
@@ -109,7 +111,7 @@ export function useLiveDispatch({ city = 'all', brand = 'all', restaurantId = 'a
       }
 
       const json = await fetchJsonDedup(getApiUrl(`/api/dispatch/live?${params.toString()}`), {
-        ttlMs: period === 'yesterday' ? 60000 : 12000,
+        ttlMs: (period === 'yesterday' || period === 'last_month') ? 120000 : (period === 'today' ? 12000 : 45000),
         force: forceRefresh,
         timeoutMs: 20000
       })
@@ -130,6 +132,7 @@ export function useLiveDispatch({ city = 'all', brand = 'all', restaurantId = 'a
             period_label: json.period_label || '',
             period_date_range: json.period_date_range || '',
             kpis: json.kpis || DEFAULT_KPIS,
+            period_slices: Array.isArray(json.period_slices) ? json.period_slices : null,
             orders: (silent && isSameFilter && incomingOrders.length === 0 && period === 'today' && prev.period === 'today') ? prev.orders : incomingOrders,
             stop_matrix: json.stop_matrix || prev.stop_matrix || [],
             stop_audit_log: json.stop_audit_log || prev.stop_audit_log || []
@@ -335,12 +338,33 @@ export function useLiveDispatch({ city = 'all', brand = 'all', restaurantId = 'a
     }
   }, [data.kpis, scopedOrders, user])
 
+  const scopedPeriodSlices = useMemo(() => {
+    const raw = data.period_slices
+    if (!Array.isArray(raw)) return null
+    if (!user || user.role === 'admin') return raw
+    const allC = (user.allowed_cities || ['all']).includes('all')
+    const allB = (user.allowed_brands || ['all']).includes('all')
+    const allR = (user.allowed_restaurants || ['all']).includes('all')
+    if (allC && allB && allR) return raw
+
+    return raw.filter(sl => {
+      const slCity = getCanonicalCity(sl.city || sl.restaurant_name || '')
+      const slBrand = sl.brand || getBrandInfo({ name: sl.restaurant_name, brand: sl.brand })?.name || ''
+      if (!allC && !canAccessCity(slCity || sl.city || sl.restaurant_name)) return false
+      if (!allB && !canAccessBrand(slBrand || sl.restaurant_name)) return false
+      if (!allR && sl.restaurant_id && !canAccessRestaurant(sl.restaurant_id)) return false
+      return true
+    })
+  }, [data.period_slices, user, canAccessCity, canAccessBrand, canAccessRestaurant])
+
   return {
     kpis: scopedKpis,
     orders: scopedOrders,
+    periodSlices: scopedPeriodSlices,
     stopMatrix: scopedStopMatrix,
     stopAuditLog: scopedStopAuditLog,
     period: data.period,
+    dataPeriod: data.period,
     periodLabel: data.period_label,
     periodDateRange: data.period_date_range,
     loading,

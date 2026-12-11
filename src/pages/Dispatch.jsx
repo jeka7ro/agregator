@@ -407,6 +407,8 @@ export default function Dispatch() {
   const {
     kpis,
     orders,
+    periodSlices,
+    dataPeriod,
     stopMatrix,
     stopAuditLog,
     periodDateRange: livePeriodDateRange,
@@ -850,18 +852,60 @@ export default function Dispatch() {
     })
   }, [baseFilteredOrders, selectedChannel])
 
+  // Multi-day authoritative period slices (Syrve OLAP v2 + live today) — 1:1 parity with Dashboard across Săpt./Luna/An/Custom
+  const baseFilteredPeriodSlices = useMemo(() => {
+    if (!Array.isArray(periodSlices) || dataPeriod !== selectedPeriod || searchQuery.trim()) return null
+    const allowedRestIds = selectedLocationObj?.ids ? new Set(selectedLocationObj.ids) : null
+    const allowedKitchenKey = selectedLocationObj?.kitchenKey || null
+    return periodSlices.filter(sl => {
+      if (selectedCity !== 'all') {
+        const sCity = getCanonicalCity(sl.city || sl.restaurant_name || '')
+        if (sCity !== selectedCity) return false
+      }
+      if (selectedBrand !== 'all' && sl.brand !== selectedBrand) return false
+      if (selectedRestaurantId !== 'all') {
+        const matchesId = allowedRestIds ? allowedRestIds.has(sl.restaurant_id) : (sl.restaurant_id === selectedRestaurantId)
+        const matchesKitchen = Boolean(allowedKitchenKey && sl.kitchen_key === allowedKitchenKey)
+        if (!matchesId && !matchesKitchen) return false
+      }
+      return true
+    })
+  }, [periodSlices, dataPeriod, selectedPeriod, searchQuery, selectedCity, selectedBrand, selectedRestaurantId, selectedLocationObj])
+
+  const channelFilteredPeriodSlices = useMemo(() => {
+    if (!baseFilteredPeriodSlices) return null
+    if (selectedChannel === 'all') return baseFilteredPeriodSlices
+    return baseFilteredPeriodSlices.filter(sl => {
+      const ch = String(sl.channel || '').toLowerCase()
+      if (selectedChannel === 'kiosk') return ch === 'kiosk'
+      if (selectedChannel === 'casierie') return ch === 'casierie'
+      if (selectedChannel === 'aggregators') return ch === 'glovo' || ch === 'wolt' || ch === 'bolt'
+      if (selectedChannel === 'own') return ch === 'direct'
+      return ch === selectedChannel
+    })
+  }, [baseFilteredPeriodSlices, selectedChannel])
+
   // Sume și KPI-uri calculate dinamic strict pe filtrul activ (locație, oraș, brand, perioadă, canal)
   const calculatedTodaySales = useMemo(() => {
+    if (channelFilteredPeriodSlices) {
+      return channelFilteredPeriodSlices.reduce((sum, sl) => sum + (Number(sl.revenue) || 0), 0)
+    }
     return channelFilteredOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0)
-  }, [channelFilteredOrders])
+  }, [channelFilteredPeriodSlices, channelFilteredOrders])
 
   const calculatedTodayGrossSales = useMemo(() => {
+    if (channelFilteredPeriodSlices) {
+      return channelFilteredPeriodSlices.reduce((sum, sl) => sum + (Number(sl.grossRevenue) || Number(sl.revenue) || 0), 0)
+    }
     return channelFilteredOrders.reduce((sum, o) => sum + (Number(o.gross_amount) || Number(o.total_amount) || 0), 0)
-  }, [channelFilteredOrders])
+  }, [channelFilteredPeriodSlices, channelFilteredOrders])
 
   const calculatedOrdersCount = useMemo(() => {
+    if (channelFilteredPeriodSlices) {
+      return channelFilteredPeriodSlices.reduce((sum, sl) => sum + (Number(sl.count) || 0), 0)
+    }
     return channelFilteredOrders.length
-  }, [channelFilteredOrders])
+  }, [channelFilteredPeriodSlices, channelFilteredOrders])
 
   const countsByStage = useMemo(() => {
     const c = { cooking: 0, ready: 0, on_way: 0, delivered: 0, problems: 0 }
@@ -910,6 +954,23 @@ export default function Dispatch() {
     let casierie = 0
     let aggregators = 0
     let own = 0
+    if (baseFilteredPeriodSlices) {
+      baseFilteredPeriodSlices.forEach(sl => {
+        const cnt = Number(sl.count) || 0
+        const ch = String(sl.channel || '').toLowerCase()
+        if (ch === 'kiosk') kiosk += cnt
+        else if (ch === 'casierie') casierie += cnt
+        else if (ch === 'direct') own += cnt
+        else aggregators += cnt
+      })
+      return {
+        all: kiosk + casierie + aggregators + own,
+        kiosk,
+        casierie,
+        aggregators,
+        own
+      }
+    }
     baseFilteredOrders.forEach(o => {
       if (o.channel_type === 'kiosk' || o.platform === 'kiosk') kiosk++
       else if (o.channel_type === 'casierie' || o.platform === 'casierie' || o.platform === 'IN-STORE') casierie++
@@ -923,7 +984,7 @@ export default function Dispatch() {
       aggregators,
       own
     }
-  }, [baseFilteredOrders])
+  }, [baseFilteredPeriodSlices, baseFilteredOrders])
 
   // Paginare & Totaluri Comenzi (Standard SmartDevize Table & Pagination UI Rules)
   const totalFiltered = filteredOrders.length
@@ -1498,7 +1559,7 @@ export default function Dispatch() {
             </span>
             <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
           </div>
-          <div className="mt-1.5">
+          <div className={`mt-1.5 transition-opacity duration-150 ${loading && dataPeriod !== selectedPeriod ? 'opacity-50' : 'opacity-100'}`}>
             <div className={`text-[15px] sm:text-[18px] font-bold tracking-tight tabular-nums leading-tight truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
               {formatMoney(calculatedTodaySales)}
             </div>
