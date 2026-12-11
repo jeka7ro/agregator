@@ -436,7 +436,9 @@ export class ReviewsService {
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
 
-        // Specific street/mall disambiguation BEFORE generic city matches (e.g. "Calea București 107, Brașov" -> BRASOV!)
+        // Specific street/mall disambiguation BEFORE generic city matches (e.g. "Strada Brașov 91, Galați" -> GALATI, "Calea București 80, Craiova" -> CRAIOVA, "Calea București 107, Brașov" -> BRASOV!)
+        if (hay.includes('GALATI') || hay.includes('TIGLINA')) return 'GALATI'
+        if (hay.includes('CRAIOVA') || hay.includes('ELECTROPUTERE')) return 'CRAIOVA'
         if (hay.includes('BRASOV') || hay.includes('500053')) return 'BRASOV'
         if (hay.includes('TARGU MURES') || hay.includes('TG MURES') || hay.includes('MURES') || hay.includes('1 DECEMBRIE 1918 157')) return 'TARGU MURES'
         if (hay.includes('BALOTESTI') || hay.includes('DN1 VALUE')) return 'BALOTESTI'
@@ -449,11 +451,9 @@ export class ReviewsService {
         if (hay.includes('BOTOSANI') || hay.includes('GEORGE ENESCU 4')) return 'BOTOSANI'
         if (hay.includes('SUCEAVA') || hay.includes('GEORGE ENESCU 38')) return 'SUCEAVA'
         if (hay.includes('BACAU') || hay.includes('9 MAI 29')) return 'BACAU'
-        if (hay.includes('CRAIOVA') || hay.includes('ELECTROPUTERE')) return 'CRAIOVA'
         if (hay.includes('SIBIU') || hay.includes('SELIMBAR') || hay.includes('MIHAI VITEAZUL 1A')) return 'SIBIU'
         if (hay.includes('TULCEA') || hay.includes('ISACCEI')) return 'TULCEA'
         if (hay.includes('PITESTI') || hay.includes('TEILOR 33')) return 'PITESTI'
-        if (hay.includes('GALATI')) return 'GALATI'
         if (hay.includes('BRAILA')) return 'BRAILA'
         if (hay.includes('PLOIESTI')) return 'PLOIESTI'
         if (hay.includes('PIATRA NEAMT')) return 'PIATRA NEAMT'

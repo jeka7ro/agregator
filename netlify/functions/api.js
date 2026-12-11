@@ -5077,6 +5077,8 @@ export default async (req, context) => {
         .toUpperCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
+      if (hay.includes('GALATI') || hay.includes('TIGLINA')) return 'GALATI'
+      if (hay.includes('CRAIOVA') || hay.includes('ELECTROPUTERE')) return 'CRAIOVA'
       if (hay.includes('BRASOV') || hay.includes('500053')) return 'BRASOV'
       if (hay.includes('TARGU MURES') || hay.includes('TG MURES') || hay.includes('MURES') || hay.includes('1 DECEMBRIE 1918 157')) return 'TARGU MURES'
       if (hay.includes('BALOTESTI') || hay.includes('DN1 VALUE')) return 'BALOTESTI'
@@ -5089,11 +5091,9 @@ export default async (req, context) => {
       if (hay.includes('BOTOSANI') || hay.includes('GEORGE ENESCU 4')) return 'BOTOSANI'
       if (hay.includes('SUCEAVA') || hay.includes('GEORGE ENESCU 38')) return 'SUCEAVA'
       if (hay.includes('BACAU') || hay.includes('9 MAI 29')) return 'BACAU'
-      if (hay.includes('CRAIOVA') || hay.includes('ELECTROPUTERE')) return 'CRAIOVA'
       if (hay.includes('SIBIU') || hay.includes('SELIMBAR') || hay.includes('MIHAI VITEAZUL 1A')) return 'SIBIU'
       if (hay.includes('TULCEA') || hay.includes('ISACCEI')) return 'TULCEA'
       if (hay.includes('PITESTI') || hay.includes('TEILOR 33')) return 'PITESTI'
-      if (hay.includes('GALATI')) return 'GALATI'
       if (hay.includes('BRAILA')) return 'BRAILA'
       if (hay.includes('PLOIESTI')) return 'PLOIESTI'
       if (hay.includes('PIATRA NEAMT')) return 'PIATRA NEAMT'
@@ -5130,6 +5130,8 @@ export default async (req, context) => {
           2000
         )
         const stored = (!error && Array.isArray(data?.items?.[0]?.reviews)) ? data.items[0].reviews : []
+        const syncedAt = data?.items?.[0]?.last_synced_at || data?.items?.[0]?.updated_at || null
+        if (syncedAt) globalThis.__PERSISTED_REVIEWS_SYNCED_AT = syncedAt
         globalThis.__PERSISTED_REVIEWS_CACHE = { ts: Date.now(), items: stored }
         return stored
       } catch (_) {
@@ -5141,11 +5143,14 @@ export default async (req, context) => {
       if (!Array.isArray(reviewsList) || reviewsList.length === 0) return
       try {
         const trimmed = reviewsList.slice(0, 600)
+        const nowIso = new Date().toISOString()
         const payload = [{
           _order_meta: { isPartnerMetaOnly: true, status: 'Cancelled' },
-          updated_at: new Date().toISOString(),
+          updated_at: nowIso,
+          last_synced_at: nowIso,
           reviews: trimmed
         }]
+        globalThis.__PERSISTED_REVIEWS_SYNCED_AT = nowIso
         const { data: existing } = await fastWithTimeout(
           supabase.from('platform_sales').select('id').eq('order_id', REVIEWS_DB_ORDER_ID).maybeSingle(),
           2000
@@ -5341,7 +5346,7 @@ export default async (req, context) => {
           }
         }
 
-        if (newItems.length > 0) {
+        if (newItems.length > 0 || (forceSync && existingList.length > 0)) {
           const mergedAll = [...newItems, ...existingList.map(repairReviewCityAndBranch)]
           mergedAll.sort((a, b) => new Date(b.reviewed_at || 0) - new Date(a.reviewed_at || 0))
           await savePersistedReviewsToSupabase(mergedAll)
@@ -5465,7 +5470,7 @@ export default async (req, context) => {
         success: true,
         reviews: filtered,
         ratings_by_restaurant: ratingsByRestaurant,
-        last_synced_at: globalThis.__LAST_IMAP_SYNC_TS ? new Date(globalThis.__LAST_IMAP_SYNC_TS).toISOString() : null,
+        last_synced_at: globalThis.__LAST_IMAP_SYNC_TS ? new Date(globalThis.__LAST_IMAP_SYNC_TS).toISOString() : (globalThis.__PERSISTED_REVIEWS_SYNCED_AT || null),
         kpis: {
           total_reviews: ratingsOnly ? baseEmailReviews.length : filtered.length,
           positive_count: posCount,
@@ -5482,6 +5487,12 @@ export default async (req, context) => {
     if (path === '/reviews/email-config' && req.method === 'GET') {
       const em = process.env.REVIEW_EMAIL_USER || emailReviewConfigStatic?.email || 'jeka7ro@gmail.com'
       const pw = process.env.REVIEW_EMAIL_APP_PASSWORD || emailReviewConfigStatic?.appPassword || ''
+      if (!globalThis.__LAST_IMAP_SYNC_TS && !globalThis.__PERSISTED_REVIEWS_SYNCED_AT) {
+        await loadPersistedReviewsFromSupabase().catch(() => [])
+      }
+      const effectiveLastSyncAt = globalThis.__LAST_IMAP_SYNC_TS
+        ? new Date(globalThis.__LAST_IMAP_SYNC_TS).toISOString()
+        : (globalThis.__PERSISTED_REVIEWS_SYNCED_AT || emailReviewConfigStatic?.lastSyncAt || null)
       return new Response(JSON.stringify({
         success: true,
         config: {
@@ -5491,7 +5502,7 @@ export default async (req, context) => {
           host: 'imap.gmail.com',
           port: 993,
           autoSyncMinutes: 30,
-          lastSyncAt: globalThis.__LAST_IMAP_SYNC_TS ? new Date(globalThis.__LAST_IMAP_SYNC_TS).toISOString() : emailReviewConfigStatic?.lastSyncAt || null,
+          lastSyncAt: effectiveLastSyncAt,
           lastSyncStatus: 'ok'
         }
       }), { status: 200, headers: CORS_HEADERS })

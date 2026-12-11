@@ -1,5 +1,15 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-10 21:26 — Fix coliziune orașe recenzii (Galați/Craiova vs nume străzi) & persistare `lastSyncAt` Gmail
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Fix `resolveCleanReviewCity` în ambele backend-uri ([api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js), [reviews-service.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/services/reviews-service.js)) + [google-reviews-parser.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/google-reviews-parser.js):** verificate `GALATI` și `CRAIOVA` ÎNAINTE de `BRASOV` / `BUCURESTI` (eliminând redirecționarea *Str. Brașov 91, Galați* → `BRASOV` și *Calea București 80, Craiova* → `BUCURESTI`), iar `repairReviewCityAndBranch` suprascrie automat orașul cu adevărul de la `GOOGLE_FID_BRANCH_MAP`.
+  - **Persistare `last_synced_at` în Supabase (`sys_reviews_registry_v1`):** `GET /api/reviews/email-config` și `GET /api/reviews` încarcă timestamp-ul real al ultimului sync din Supabase chiar și pe containere Netlify noi (elimină data veche `07.12` din modalul de setări).
+  - **Extins testul Seam 6** în [seams-regression.test.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/tests/seams-regression.test.mjs) pentru auto-repararea coliziunilor Galați & Craiova.
+- **Fișiere:** `lib/google-reviews-parser.js`, `netlify/functions/api.js`, `workers/src/services/reviews-service.js`, `tests/seams-regression.test.mjs`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** `node --check` OK; `node --test` (`7/7 PASS`); `npm run build` OK; `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
 ### 2026-12-10 21:05 — Integrare Syrve/iiko Server OLAP v2 (Comenzi Casierie: La Pachet + Restaurant — Gourmand & Smash Me)
 - **Autor:** Antigravity
 - **Ce s-a făcut:**

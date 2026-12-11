@@ -147,6 +147,25 @@ test('Seam 6 (Google Business Email Parser): decodes UTF-8 QP, skips {{ReviewAut
     review_url: 'https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sX!2m1!1s0x0:0xea71ea7d11460811!3m1!1sY'
   })
   assert.equal(repaired.city, 'BUCURESTI')
+
+  // FID ground-truth heals street-name collisions (Strada Brașov 91 -> GALATI, Calea București 80 -> CRAIOVA)
+  const repairedGalati = repairReviewCityAndBranch({
+    id: 'gal1',
+    city: 'BRASOV',
+    restaurant_name: 'Roll Master (Galați)',
+    branch_address: 'Strada Brașov 91, Galați',
+    review_url: 'https://www.google.com/maps?cid=6473619937314026075&hl=ro'
+  })
+  assert.equal(repairedGalati.city, 'GALATI')
+
+  const repairedCraiova = repairReviewCityAndBranch({
+    id: 'crv1',
+    city: 'BUCURESTI',
+    restaurant_name: 'Roll Master (Craiova)',
+    branch_address: 'Calea București 80, Craiova',
+    review_url: 'https://www.google.com/maps?cid=7377397401999471019&hl=ro'
+  })
+  assert.equal(repairedCraiova.city, 'CRAIOVA')
 })
 
 test('Seam 7 (Syrve OLAP In-Store Orders): conception mapping, split-payment merge, 0-RON staff filter & dwell guard', () => {
