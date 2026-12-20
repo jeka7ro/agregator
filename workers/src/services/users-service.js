@@ -1089,14 +1089,24 @@ class UsersService {
     const cleanUser = normalizeTelegramUsername(username)
     const cleanStart = String(startParam || '').trim()
 
+    // 1. Match by caller's own @username FIRST so an admin testing another colleague's ?start= link NEVER hijacks their chat_id!
     let user = null
-    if (cleanStart) {
-      user = (this.state.users || []).find(u => u.id === cleanStart && u.status !== 'blocked')
-    }
-    if (!user && cleanUser) {
+    if (cleanUser) {
       user = (this.state.users || []).find(
         u => u.status !== 'blocked' && normalizeTelegramUsername(u.telegram_username) === cleanUser
       )
+    }
+    // 2. Fallback to ?start=<userId> ONLY if target account has no conflicting @username configured
+    if (!user && cleanStart) {
+      const candidate = (this.state.users || []).find(u => u.id === cleanStart && u.status !== 'blocked')
+      if (candidate) {
+        const candUser = normalizeTelegramUsername(candidate.telegram_username)
+        if (!candUser || (cleanUser && candUser === cleanUser)) {
+          user = candidate
+        } else {
+          return { matched: false, reason: 'username_mismatch' }
+        }
+      }
     }
     if (!user) return { matched: false, reason: 'not_found' }
 

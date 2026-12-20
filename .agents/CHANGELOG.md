@@ -1,5 +1,25 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-20 23:55 — Fix detectare STOP-uri dimineața (10:05–11:10 RO), Wolt `"Open until"` și Glovo București `/bucharest/`
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Fix Wolt STOP suprimat de `"Open until"` ([live-platform-checkers.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/live-platform-checkers.js)):** `checkWoltLive` nu mai copiază bannerul de program `"Open until 21:15"` ca `ui_error_message` când `online === false && delivery_is_open === true` (setează explicit `'Oprit temporar pe Wolt (STOP)'`), iar `isScheduledHoursMessage` a eliminat falsul match pe `open until` și acoperă corect `Opens today at HH:MM`.
+  - **Fix fereastră matinală STOP-uri București & semnal live Wolt/Bolt ([live-platform-checkers.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/live-platform-checkers.js)):** fereastra default pentru București începe la `10:25 RO` (locațiile București deschid real la `10:10–10:20`, nu `11:10`), iar noul helper `isExplicitLivePlatformStop` permite confirmarea STOP-urilor manuale explicite Wolt (`online: false, delivery_is_open: true`) și Bolt (`unavailable` direct API) din `10:05 RO` (cu confirmare dublă `unavailable` + zero alarme false verificate pe replay 18–19 Dec, `6.966` verificări reale).
+  - **Fix URL Glovo București `/bucuresti/` → `/bucharest/` ([live-platform-checkers.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/live-platform-checkers.js), [platform-store-map.json](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/data/platform-store-map.json)):** normalizează automat `/bucuresti/stores/` la `/bucharest/stores/` pentru cele 8 magazine Roll Master & Poki Woki din București (elimina 100% blindspot-ul Glovo SSR când v3 API primește 403 WAF pe Netlify AWS).
+  - **Extins testul Seam 3** în [seams-regression.test.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/tests/seams-regression.test.mjs) cu toate scenariile pozitive și negative (Bucharest 10:20/10:25, Wolt `Open until`, Timișoara `Opens today at 10:30`, Brăila, Sibiu, 20:50 cutoff).
+- **Fișiere:** `lib/live-platform-checkers.js`, `data/platform-store-map.json`, `tests/seams-regression.test.mjs`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** `node --check` OK; `node --test` (`8/8 PASS`); `npm run build` OK; replay istoric 18–20 Dec verificat (`0` false alerts pe 18–19 Dec, `16` STOP-uri prinse pe 20 Dec dimineața).
+
+### 2026-12-13 21:53 — Fix anti-suprascriere `telegram_chat_id` între utilizatori la `/start` pe bot
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Fix `linkTelegramUser` în [users-service.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/services/users-service.js):** botul potrivește acum utilizatorul după `@username`-ul real al celui care apasă `/start` ÎNAINTE de parametrul `?start=<userId>`, și refuză suprascrierea dacă altcineva deschide link-ul unui coleg care are deja un alt `@username` configurat. Astfel toți cei care dau `/start` își păstrează propriul `chat_id` și primesc alertele în paralel fără să se suprascrie reciproc.
+  - **Extins testul Seam 4** în [seams-regression.test.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/tests/seams-regression.test.mjs) pentru protecția anti-hijack pe `linkTelegramUser`.
+- **Fișiere:** `workers/src/services/users-service.js`, `tests/seams-regression.test.mjs`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** `node --check` OK; `node --test` (`8/8 PASS`); `npm run build` OK; `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
 ### 2026-12-11 11:30 — Fix calcul & viteză `Săpt. Curentă` / `Luna Curentă` / `Luna Trecută` (Syrve OLAP v2 complet + paritate 1:1 Dashboard ↔ Dispecerat)
 - **Autor:** Antigravity
 - **Ce s-a făcut:**

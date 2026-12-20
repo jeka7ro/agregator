@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getProductImage } from '../src/lib/productImages.js'
 import { maskCustomerName, maskPhone } from '../src/lib/orderUtils.js'
-import { isRestaurantWorkingNow, isScheduledHoursMessage, doesUserMatchRestaurantStop } from '../lib/live-platform-checkers.js'
+import { isRestaurantWorkingNow, isScheduledHoursMessage, isExplicitLivePlatformStop, doesUserMatchRestaurantStop } from '../lib/live-platform-checkers.js'
 import { resolveExactKitchen } from '../lib/restaurant-locations.js'
 import { parseGoogleBusinessEmail, repairReviewCityAndBranch } from '../lib/google-reviews-parser.js'
+import { usersService } from '../workers/src/services/users-service.js'
 import { groupOlapRowsToOrders, resolveOlapKitchen, classifyOlapChannelAndBrand, buildMultiDayOlapPlan, mergeDispatchPeriodSlices } from '../lib/syrve-olap-instore.js'
 
 test('Seam 1 (Product Photos): P_ / PW_ sushi & poki dishes never receive Smash Me /7601594/ photos', () => {
@@ -31,22 +32,70 @@ test('Seam 2 (GDPR Masking): personal names & phones are masked while generic RO
   assert.equal(maskPhone('+40755664045'), '+407 ••• •45')
 })
 
-test('Seam 3 (Live Monitoring Safe Window): default 11:10-20:45 RO, Sibiu 11:30-21:05 & schedule messages', () => {
-  const defaultStore = { name: 'BUC UNIRII (Poki Woki)', working_hours: {} }
-  assert.equal(isRestaurantWorkingNow(defaultStore, new Date('2026-12-07T08:50:00Z')).isOpen, false) // 10:50 RO
-  assert.equal(isRestaurantWorkingNow(defaultStore, new Date('2026-12-07T09:15:00Z')).isOpen, true)  // 11:15 RO
-  assert.equal(isRestaurantWorkingNow(defaultStore, new Date('2026-12-07T18:50:00Z')).isOpen, false) // 20:50 RO (Bolt cutoff)
+test('Seam 3 (Live Monitoring Safe Window): Bucharest 10:25, default 11:10-20:45 RO, Sibiu 11:30-21:05, Wolt Open-until & morning live stops', () => {
+  const genericStore = { name: 'BRAILA (Roll Master)', city: 'BRAILA', working_hours: {} }
+  assert.equal(isRestaurantWorkingNow(genericStore, new Date('2026-12-07T08:50:00Z')).isOpen, false) // 10:50 RO
+  assert.equal(isRestaurantWorkingNow(genericStore, new Date('2026-12-07T09:15:00Z')).isOpen, true)  // 11:15 RO
+  assert.equal(isRestaurantWorkingNow(genericStore, new Date('2026-12-07T18:50:00Z')).isOpen, false) // 20:50 RO (Bolt cutoff)
+
+  // Bucharest opens 10:10-10:20 RO -> safe window starts 10:25 RO
+  const bucStore = { name: 'BUC UNIRII (Poki Woki)', city: 'BUC UNIRII', working_hours: {} }
+  assert.equal(isRestaurantWorkingNow(bucStore, new Date('2026-12-20T08:15:00Z')).isOpen, false) // 10:15 RO
+  assert.equal(isRestaurantWorkingNow(bucStore, new Date('2026-12-20T08:25:00Z')).isOpen, true)  // 10:25 RO
+  assert.equal(isRestaurantWorkingNow(bucStore, new Date('2026-12-20T18:50:00Z')).isOpen, false) // 20:50 RO
 
   const sibiu = { name: 'SIBIU (Roll Master)', working_hours: { start: '11:30', end: '21:05' } }
   assert.equal(isRestaurantWorkingNow(sibiu, new Date('2026-12-07T09:25:00Z')).isOpen, false) // 11:25 RO
   assert.equal(isRestaurantWorkingNow(sibiu, new Date('2026-12-07T09:45:00Z')).isOpen, true)  // 11:45 RO
   assert.equal(isRestaurantWorkingNow(sibiu, new Date('2026-12-07T18:50:00Z')).isOpen, false) // 20:50 RO
 
+  // Pre-opening / closing messages must be suppressed; "Open until 21:15" is an OPEN banner, NOT pre-opening!
   assert.equal(isScheduledHoursMessage('Deschide la 12:00'), true)
-  assert.equal(isScheduledHoursMessage('Open until 22:30'), true)
+  assert.equal(isScheduledHoursMessage('Deschide la 10:10'), true)
+  assert.equal(isScheduledHoursMessage('Opens today at 10:15'), true)
+  assert.equal(isScheduledHoursMessage('Opens today at 10:30'), true)
+  assert.equal(isScheduledHoursMessage('Opens tomorrow at 11:00'), true)
   assert.equal(isScheduledHoursMessage('Closing at 21:15'), true)
+  assert.equal(isScheduledHoursMessage('Open until 21:15'), false)
   assert.equal(isScheduledHoursMessage('Închis temporar'), false)
   assert.equal(isScheduledHoursMessage('Momentan nu acceptă comenzi'), false)
+
+  // Explicit live-platform morning STOP detection (10:20 RO): catches real Wolt/Bolt manual stops with 0 pre-opening false alarms
+  const sched1020Buc = isRestaurantWorkingNow(bucStore, new Date('2026-12-20T08:20:00Z'))
+  assert.equal(isExplicitLivePlatformStop({
+    platform: 'wolt',
+    final_status: 'unavailable',
+    ui_error_message: 'Oprit temporar pe Wolt (STOP)',
+    raw_data: { online: false, is_open: true, delivery_is_open: true, scheduleInfo: 'Open until 21:00' }
+  }, sched1020Buc, false), true)
+  assert.equal(isExplicitLivePlatformStop({
+    platform: 'bolt',
+    final_status: 'unavailable',
+    ui_error_message: 'Momentan nu acceptă comenzi',
+    raw_data: { source: 'bolt_availability_api', is_available_for_delivery: false }
+  }, sched1020Buc, false), true)
+
+  // Negative controls: Timisoara Wolt pre-opening (delivery_is_open:false), Bolt pre-opening, Glovo morning, evening 20:50 cutoff
+  const sched1005Tm = isRestaurantWorkingNow({ name: 'TIMISOARA (Love Sushi)', city: 'TIMISOARA', working_hours: {} }, new Date('2026-12-13T08:05:00Z'))
+  assert.equal(isExplicitLivePlatformStop({
+    platform: 'wolt',
+    final_status: 'closed',
+    ui_error_message: 'Opens today at 10:30',
+    raw_data: { online: false, is_open: true, delivery_is_open: false, scheduleInfo: 'Opens today at 10:30' }
+  }, sched1005Tm, true), false)
+  assert.equal(isExplicitLivePlatformStop({
+    platform: 'glovo',
+    final_status: 'closed',
+    ui_error_message: 'Închis temporar',
+    raw_data: { open: false }
+  }, sched1005Tm, false), false)
+  const sched2050Buc = isRestaurantWorkingNow(bucStore, new Date('2026-12-20T18:50:00Z'))
+  assert.equal(isExplicitLivePlatformStop({
+    platform: 'wolt',
+    final_status: 'unavailable',
+    ui_error_message: 'Oprit temporar pe Wolt (STOP)',
+    raw_data: { online: false, is_open: true, delivery_is_open: true }
+  }, sched2050Buc, false), false)
 })
 
 test('Seam 4 (Private Scoped Telegram STOP Alerts): strict city/brand/status/toggle isolation', () => {
@@ -78,6 +127,32 @@ test('Seam 4 (Private Scoped Telegram STOP Alerts): strict city/brand/status/tog
   }
   assert.equal(doesUserMatchRestaurantStop(admin, clujRoll), true)
   assert.equal(doesUserMatchRestaurantStop(admin, bucPoki), true)
+
+  // Anti-hijack guard: admin clicking another user's ?start=<userId> link must NEVER overwrite that user's telegram_chat_id
+  const origState = usersService.state
+  const origSave = usersService._save
+  try {
+    usersService._save = () => {}
+    usersService.state = {
+      users: [
+        { id: 'usr_sergiu', email: 'bucuresti@master-roll.ro', full_name: 'Sergiu', status: 'active', telegram_username: 'sergiu_solonenco', telegram_chat_id: '1056859511', telegram_alerts_enabled: true },
+        { id: 'usr_admin', email: 'jeka7ro@gmail.com', full_name: 'Eugeniu', status: 'active', telegram_username: 'jeka7ro', telegram_chat_id: '1641990960', telegram_alerts_enabled: false }
+      ],
+      deletedIds: []
+    }
+    // Admin clicks Sergiu's deep-link -> must bind to admin's own account, leaving Sergiu's chat_id untouched
+    const resAdmin = usersService.linkTelegramUser({ username: 'jeka7ro', chatId: '1641990960', startParam: 'usr_sergiu' })
+    assert.equal(resAdmin.user?.id, 'usr_admin')
+    assert.equal(usersService.state.users[0].telegram_chat_id, '1056859511', 'Sergiu chat_id must never be overwritten by admin clicking his link')
+
+    // Stranger with different @username clicking Sergiu's link -> must be rejected cleanly
+    const resStranger = usersService.linkTelegramUser({ username: 'random_person', chatId: '999999', startParam: 'usr_sergiu' })
+    assert.equal(resStranger.matched, false)
+    assert.equal(usersService.state.users[0].telegram_chat_id, '1056859511')
+  } finally {
+    usersService.state = origState
+    usersService._save = origSave
+  }
 })
 
 test('Seam 5 (Multi-Kitchen Separation): Constanta Poki Woki (City Park) stays separate from Roll Master (Tomis 56)', () => {
