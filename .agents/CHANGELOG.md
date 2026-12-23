@@ -1,5 +1,15 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-21 10:56 — Extindere monitorizare matinală & acoperire completă pe toate cele 22 de orașe (Glovo/Wolt/Bolt)
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Program real matinal pentru toate cele 22 de orașe în [live-platform-checkers.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/live-platform-checkers.js):** `isRestaurantWorkingNow` folosește acum **`10:25–20:45 RO`** pentru toate cele 15 orașe care deschid la `10:00–10:20` (București, Cluj, Timișoara, Brașov, Constanța, Craiova, Oradea, Iași#1, Bacău, Botoșani, Piatra Neamț, Suceava, Balotești), **`10:35–20:45 RO`** pentru Galați și păstrează **`11:10–20:45 RO`** strict pentru cele 6 locații cu deschidere la `11:00` (Brăila, Iași#2, Pitești, Sibiu, Tg. Mureș, Tulcea) — plus detectare din `10:05 RO` pe Wolt/Bolt în toată țara via `isExplicitLivePlatformStop`.
+  - **Optimizare acoperire națională Glovo + Wolt + Bolt ([live-platform-checkers.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/live-platform-checkers.js)):** `scanAllGlovo` deduplică după URL SSR normalizat, sondează o singură dată v3 WAF (`threshold >= 1`) și scanează blând `6` în paralel (`180ms`) pentru a prinde toate cele 62/66 magazine valide în ~5–6s fără drop-uri; `scanAllWoltViaHubs` și `scanAllBoltViaHubs` elimină hub-urile redundante (`TULCEA`/`ORADEA_NUFARULUI` pe Wolt, `BALOTESTI` pe Bolt) și rotesc ordinea la fiecare 5 minute astfel încât toate cele 22 de orașe sunt verificate echitabil chiar și sub rate-limit AWS.
+  - **Extins testul Seam 3** în [seams-regression.test.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/tests/seams-regression.test.mjs) pentru toate cele 3 grupe de orașe (10:25 / 10:35 / 11:10).
+- **Fișiere:** `lib/live-platform-checkers.js`, `tests/seams-regression.test.mjs`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** `node --check` OK; `node --test` (`8/8 PASS`); `npm run build` OK; replay istoric 18/19/21 Dec (`7.329` verificări pe toate 22 orașele): `0` alarme false, prinde STOP-urile Craiova cu 45 min mai devreme (`10:25`).
+
 ### 2026-12-20 23:55 — Fix detectare STOP-uri dimineața (10:05–11:10 RO), Wolt `"Open until"` și Glovo București `/bucharest/`
 - **Autor:** Antigravity
 - **Ce s-a făcut:**

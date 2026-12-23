@@ -32,17 +32,39 @@ test('Seam 2 (GDPR Masking): personal names & phones are masked while generic RO
   assert.equal(maskPhone('+40755664045'), '+407 ••• •45')
 })
 
-test('Seam 3 (Live Monitoring Safe Window): Bucharest 10:25, default 11:10-20:45 RO, Sibiu 11:30-21:05, Wolt Open-until & morning live stops', () => {
-  const genericStore = { name: 'BRAILA (Roll Master)', city: 'BRAILA', working_hours: {} }
-  assert.equal(isRestaurantWorkingNow(genericStore, new Date('2026-12-07T08:50:00Z')).isOpen, false) // 10:50 RO
-  assert.equal(isRestaurantWorkingNow(genericStore, new Date('2026-12-07T09:15:00Z')).isOpen, true)  // 11:15 RO
-  assert.equal(isRestaurantWorkingNow(genericStore, new Date('2026-12-07T18:50:00Z')).isOpen, false) // 20:50 RO (Bolt cutoff)
+test('Seam 3 (Live Monitoring Safe Window): all-Romania per-city morning schedules (10:25/10:35/11:10), Sibiu 11:30-21:05, Wolt Open-until & morning live stops', () => {
+  // 11:00-opening cities stay guarded until 11:10 RO (zero false Glovo pre-opening alarms)
+  for (const lateStore of [
+    { name: 'BRAILA (Roll Master)', city: 'BRAILA', working_hours: {} },
+    { name: 'IASI#2 (Roll Master)', city: 'IASI#2', working_hours: {} },
+    { name: 'PITESTI (Poki Woki)', city: 'PITESTI', working_hours: {} },
+    { name: 'TARGU MURES (Roll Master)', city: 'TARGU MURES', working_hours: {} },
+    { name: 'TULCEA (Roll Master)', city: 'TULCEA', working_hours: {} }
+  ]) {
+    assert.equal(isRestaurantWorkingNow(lateStore, new Date('2026-12-07T08:50:00Z')).isOpen, false, `${lateStore.name} 10:50 RO`)
+    assert.equal(isRestaurantWorkingNow(lateStore, new Date('2026-12-07T09:15:00Z')).isOpen, true, `${lateStore.name} 11:15 RO`)
+    assert.equal(isRestaurantWorkingNow(lateStore, new Date('2026-12-07T18:50:00Z')).isOpen, false, `${lateStore.name} 20:50 RO`)
+  }
 
-  // Bucharest opens 10:10-10:20 RO -> safe window starts 10:25 RO
+  // Galati opens at 10:30 RO on Glovo -> safe window starts 10:35 RO
+  const galatiStore = { name: 'GALATI (Roll Master)', city: 'GALATI', working_hours: {} }
+  assert.equal(isRestaurantWorkingNow(galatiStore, new Date('2026-12-21T08:25:00Z')).isOpen, false) // 10:25 RO
+  assert.equal(isRestaurantWorkingNow(galatiStore, new Date('2026-12-21T08:35:00Z')).isOpen, true)  // 10:35 RO
+
+  // All other 15 early-opening cities (Bucuresti, Cluj, Timisoara, Brasov, Iasi#1, Oradea, etc.) open 10:00-10:20 -> safe window 10:25 RO
   const bucStore = { name: 'BUC UNIRII (Poki Woki)', city: 'BUC UNIRII', working_hours: {} }
-  assert.equal(isRestaurantWorkingNow(bucStore, new Date('2026-12-20T08:15:00Z')).isOpen, false) // 10:15 RO
-  assert.equal(isRestaurantWorkingNow(bucStore, new Date('2026-12-20T08:25:00Z')).isOpen, true)  // 10:25 RO
-  assert.equal(isRestaurantWorkingNow(bucStore, new Date('2026-12-20T18:50:00Z')).isOpen, false) // 20:50 RO
+  for (const earlyStore of [
+    bucStore,
+    { name: 'CLUJ (Roll Master)', city: 'CLUJ', working_hours: {} },
+    { name: 'TIMISOARA (Roll Master)', city: 'TIMISOARA', working_hours: {} },
+    { name: 'IASI#1 (Roll Master)', city: 'IASI#1', working_hours: {} },
+    { name: 'BRASOV (Roll Master)', city: 'BRASOV', working_hours: {} },
+    { name: 'ORADEA (Roll Master)', city: 'ORADEA', working_hours: {} }
+  ]) {
+    assert.equal(isRestaurantWorkingNow(earlyStore, new Date('2026-12-20T08:15:00Z')).isOpen, false, `${earlyStore.name} 10:15 RO`)
+    assert.equal(isRestaurantWorkingNow(earlyStore, new Date('2026-12-20T08:25:00Z')).isOpen, true, `${earlyStore.name} 10:25 RO`)
+    assert.equal(isRestaurantWorkingNow(earlyStore, new Date('2026-12-20T18:50:00Z')).isOpen, false, `${earlyStore.name} 20:50 RO`)
+  }
 
   const sibiu = { name: 'SIBIU (Roll Master)', working_hours: { start: '11:30', end: '21:05' } }
   assert.equal(isRestaurantWorkingNow(sibiu, new Date('2026-12-07T09:25:00Z')).isOpen, false) // 11:25 RO
