@@ -939,5 +939,44 @@
     "glovo_store_id": "527488",
     "glovo_use_api": true,
     "glovo_slug": "we-love-sushi-tul"
+  },
+  "7e4a6a8b-c021-4c19-9a94-afc9d8b0be5e": {
+    "name": "BUC POPESTI (Roll Master)",
+    "city": "BUC POPESTI",
+    "wolt_id": "6b1bcaebd2c2742a4d62ad51",
+    "wolt_slug": "roll-master-popeti-67dd59415e61a1513fbf7054",
+    "bolt_provider_id": 5992572,
+    "bolt_name": "Roll Master Popesti",
+    "glovo_url": "https://glovoapp.com/ro/ro/bucharest/stores/sushi-master",
+    "glovo_slug": "sushi-master",
+    "glovo_city_code": "BUC",
+    "glovo_store_id": "20201",
+    "glovo_use_api": true
+  },
+  "cccea320-2175-400f-91c1-fa8d9b9c9acf": {
+    "name": "BUC POPESTI (Poki Woki)",
+    "city": "BUC POPESTI",
+    "wolt_id": "6b1bc161df79cdae9368a371",
+    "wolt_slug": "poki-woki-popeti-67dd59415e61a1513fbf7054",
+    "bolt_provider_id": 5872545,
+    "bolt_name": "Poki-Woki Popesti",
+    "glovo_url": "https://glovoapp.com/ro/ro/bucharest/stores/ikurasushi-buc",
+    "glovo_slug": "ikurasushi-buc",
+    "glovo_city_code": "BUC",
+    "glovo_store_id": "252898",
+    "glovo_use_api": true
+  },
+  "a99f5539-4072-46a0-b788-dd16ebef3194": {
+    "name": "BUC POPESTI (Love Sushi)",
+    "city": "BUC POPESTI",
+    "wolt_id": "6b1bcfdcd2c2742a4d62b390",
+    "wolt_slug": "love-sushi-popeti-67dd59415e61a1513fbf7054",
+    "bolt_provider_id": 6142559,
+    "bolt_name": "Love Sushi Popesti",
+    "glovo_url": "https://glovoapp.com/ro/ro/bucharest/stores/we-love-sushi-buc",
+    "glovo_slug": "we-love-sushi-buc",
+    "glovo_city_code": "BUC",
+    "glovo_store_id": "426935",
+    "glovo_use_api": true
   }
 }

@@ -5368,5 +5368,109 @@
       "name": "Sushi Master",
       "logo_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQl1mcUxAc3nHdQ7OmTUkQ6fmOi-obxDE-Akcz08dZfxBeP7O1k4Ac5jos&s=10"
     }
+  },
+  {
+    "id": "7e4a6a8b-c021-4c19-9a94-afc9d8b0be5e",
+    "brand_id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
+    "name": "BUC POPESTI (Roll Master)",
+    "city": "BUC POPESTI",
+    "address": "Strada Biruinței 87, Popești-Leordeni, București, Romania",
+    "glovo_url": "https://glovoapp.com/ro/ro/bucharest/stores/sushi-master",
+    "wolt_url": "https://wolt.com/en/rou/restaurant/6b1bcaebd2c2742a4d62ad51",
+    "bolt_url": "https://food.bolt.eu/ro-ro/325-bucharest/p/5992572-roll-master-popesti/",
+    "working_hours": {},
+    "normal_radius_km": null,
+    "is_active": true,
+    "created_at": "2026-12-28T12:52:22.74595+00:00",
+    "updated_at": "2026-12-28T12:52:22.74595+00:00",
+    "revenue_per_hour": 100,
+    "iiko_restaurant_id": "c62f1a95-ef5e-489d-b5d7-91eee1966863",
+    "iiko_config": {
+      "api_login": "93a34e75123e47b897e390f31ecfa4cb",
+      "categories": [
+        "Roll Master",
+        "ROLL MASTER",
+        "RollMaster",
+        "rollmaster"
+      ],
+      "organizationId": "c62f1a95-ef5e-489d-b5d7-91eee1966863"
+    },
+    "allowed_stop_categories": [],
+    "max_stop_percent": 30,
+    "is_competitor": false,
+    "brands": {
+      "id": "97a0cb90-b01b-4edc-ab8c-c37b4f66efe4",
+      "name": "Roll Master",
+      "logo_url": null
+    }
+  },
+  {
+    "id": "cccea320-2175-400f-91c1-fa8d9b9c9acf",
+    "brand_id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
+    "name": "BUC POPESTI (Poki Woki)",
+    "city": "BUC POPESTI",
+    "address": "Strada Biruinței 87, Popești-Leordeni, București, Romania",
+    "glovo_url": "https://glovoapp.com/ro/ro/bucharest/stores/ikurasushi-buc",
+    "wolt_url": "https://wolt.com/en/rou/restaurant/6b1bc161df79cdae9368a371",
+    "bolt_url": "https://food.bolt.eu/ro-ro/325-bucharest/p/5872545-poki-woki-popesti/",
+    "working_hours": {},
+    "normal_radius_km": null,
+    "is_active": true,
+    "created_at": "2026-12-28T12:52:22.829123+00:00",
+    "updated_at": "2026-12-28T12:52:22.829123+00:00",
+    "revenue_per_hour": 100,
+    "iiko_restaurant_id": "c62f1a95-ef5e-489d-b5d7-91eee1966863",
+    "iiko_config": {
+      "api_login": "93a34e75123e47b897e390f31ecfa4cb",
+      "categories": [
+        "POKI WOKI",
+        "Poki Woki Platforme",
+        "Poki-Woki"
+      ],
+      "organizationId": "c62f1a95-ef5e-489d-b5d7-91eee1966863"
+    },
+    "allowed_stop_categories": [],
+    "max_stop_percent": 30,
+    "is_competitor": false,
+    "brands": {
+      "id": "1389be2a-ffc9-44ba-b577-e873d756d2f5",
+      "name": "Poki Woki",
+      "logo_url": null
+    }
+  },
+  {
+    "id": "a99f5539-4072-46a0-b788-dd16ebef3194",
+    "brand_id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
+    "name": "BUC POPESTI (Love Sushi)",
+    "city": "BUC POPESTI",
+    "address": "Strada Biruinței 87, Popești-Leordeni, București, Romania",
+    "glovo_url": "https://glovoapp.com/ro/ro/bucharest/stores/we-love-sushi-buc",
+    "wolt_url": "https://wolt.com/en/rou/restaurant/6b1bcfdcd2c2742a4d62b390",
+    "bolt_url": "https://food.bolt.eu/ro-ro/325-bucharest/p/6142559-love-sushi-popesti/",
+    "working_hours": {},
+    "normal_radius_km": null,
+    "is_active": true,
+    "created_at": "2026-12-28T12:52:22.969478+00:00",
+    "updated_at": "2026-12-28T12:52:22.969478+00:00",
+    "revenue_per_hour": 100,
+    "iiko_restaurant_id": "c62f1a95-ef5e-489d-b5d7-91eee1966863",
+    "iiko_config": {
+      "api_login": "93a34e75123e47b897e390f31ecfa4cb",
+      "categories": [
+        "WLS",
+        "Love Sushi",
+        "WE LOVE SUSHI",
+        "We Love Sushi"
+      ],
+      "organizationId": "c62f1a95-ef5e-489d-b5d7-91eee1966863"
+    },
+    "allowed_stop_categories": [],
+    "max_stop_percent": 30,
+    "is_competitor": false,
+    "brands": {
+      "id": "14a75ee3-63a1-46e9-aa4a-9748a0c635d2",
+      "name": "Love Sushi",
+      "logo_url": null
+    }
   }
 ]

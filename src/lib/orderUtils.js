@@ -106,6 +106,8 @@ export function getCanonicalCity(cityName = '') {
   if (
     c.includes('BUC') ||
     c.includes('BUCHAREST') ||
+    c.includes('POPESTI') ||
+    c.includes('POPEȘTI') ||
     c === 'TITAN' ||
     c === 'UNIRII' ||
     c === 'CEAIKOVSKI' ||

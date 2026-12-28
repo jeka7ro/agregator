@@ -1,5 +1,15 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-28 14:55 — Adăugare locația a 5-a București: `BUC POPESTI` (Popești-Leordeni, Str. Biruinței 87)
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - **Adăugate cele 3 branduri active în Supabase `restaurants`** (`BUC POPESTI (Roll Master)`, `BUC POPESTI (Poki Woki)`, `BUC POPESTI (Love Sushi)`), legate la `organizationId: c62f1a95-ef5e-489d-b5d7-91eee1966863` (Syrve Cloud & OLAP `Conception="Bucuresti Popesti"`), cu URL-uri live Wolt, Bolt și Glovo, sincronizate în [platform-store-map.json](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/data/platform-store-map.json) și [restaurants-cache.json](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/data/restaurants-cache.json).
+  - **Coordonate & routing GPS/OLAP/RBAC/Telegram:** adăugat `BUC_POPESTI` (`44.362414, 26.152203`, Str. Biruinței 87) în [restaurant-locations.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/restaurant-locations.js), mapare `BUCURESTI POPESTI` în [syrve-olap-instore.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/syrve-olap-instore.js), `POPESTI` → `BUCURESTI` în [live-platform-checkers.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/lib/live-platform-checkers.js), [orderUtils.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/src/lib/orderUtils.js) și ambele backend-uri ([api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js), [api-server.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/api-server.js)) — astfel Sergiu (`BUCURESTI`) vede automat locația a 5-a pe Dashboard, Dispecerat, Harta Curieri, Monitorizare și Alerte Telegram.
+  - **Extinse testele Seam 4, 5 și 7** în [seams-regression.test.mjs](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/tests/seams-regression.test.mjs).
+- **Fișiere:** `data/platform-store-map.json`, `data/restaurants-cache.json`, `lib/restaurant-locations.js`, `lib/syrve-olap-instore.js`, `lib/live-platform-checkers.js`, `netlify/functions/api.js`, `workers/src/api-server.js`, `src/lib/orderUtils.js`, `tests/seams-regression.test.mjs`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** verificate live Wolt/Bolt/Glovo pe toate cele 3 branduri `BUC POPESTI` + `node --check` + `node --test` (`8/8 PASS`) + `npm run build` + `run_prepush_audit.py`.
+
 ### 2026-12-21 10:56 — Extindere monitorizare matinală & acoperire completă pe toate cele 22 de orașe (Glovo/Wolt/Bolt)
 - **Autor:** Antigravity
 - **Ce s-a făcut:**

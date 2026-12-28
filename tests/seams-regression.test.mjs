@@ -136,6 +136,7 @@ test('Seam 4 (Private Scoped Telegram STOP Alerts): strict city/brand/status/tog
   const clujRoll = { id: 'r3', name: 'CLUJ (Roll Master)', city: 'Cluj-Napoca' }
 
   assert.equal(doesUserMatchRestaurantStop(sergiu, bucRoll), true)
+  assert.equal(doesUserMatchRestaurantStop(sergiu, { id: 'r_pop', name: 'BUC POPESTI (Roll Master)', city: 'BUC POPESTI' }), true)
   assert.equal(doesUserMatchRestaurantStop(sergiu, bucPoki), false)
   assert.equal(doesUserMatchRestaurantStop(sergiu, clujRoll), false)
   assert.equal(doesUserMatchRestaurantStop({ ...sergiu, telegram_alerts_enabled: false }, bucRoll), false)
@@ -193,6 +194,12 @@ test('Seam 5 (Multi-Kitchen Separation): Constanta Poki Woki (City Park) stays s
   // Explicit Tomis conception overrides brand keyword
   const ctaTomisExplicit = resolveExactKitchen({ city: 'CONSTANTA', restaurantName: 'CONSTANTA (Ikura Sushi)', brandName: 'Poki Woki', conception: 'Constanta-01 Bd-ul Tomis 56' })
   assert.equal(ctaTomisExplicit.key, 'CONSTANTA')
+
+  // 5th Bucharest physical kitchen (Popești-Leordeni, Str. Biruinței 87) resolves distinctly under BUCURESTI
+  const bucPopesti = resolveExactKitchen({ city: 'BUC POPESTI', restaurantName: 'BUC POPESTI (Roll Master)', conception: 'Bucuresti Popesti' })
+  assert.equal(bucPopesti.key, 'BUC_POPESTI')
+  assert.equal(bucPopesti.city, 'BUCURESTI')
+  assert.equal(bucPopesti.label, 'BUC POPESTI')
 })
 
 test('Seam 6 (Google Business Email Parser): decodes UTF-8 QP, skips {{ReviewAuthor}}, resolves FID city & produces unique SHA-1 IDs', () => {
@@ -274,6 +281,9 @@ test('Seam 7 (Syrve OLAP In-Store Orders): conception mapping, split-payment mer
   assert.equal(resolveOlapKitchen('Poki Woki Constanta').orgId, '29ba038b-f7b6-4b64-ad1f-aef5ccbd43c4')
   assert.equal(resolveOlapKitchen('Oradea-01 Stefan Octavian Iosif 7').orgId, 'f4742901-905f-4b4c-86ea-ce85dc09a041')
   assert.equal(resolveOlapKitchen('Oradea-02 Nufarul 30').orgId, 'd1cb5d9d-6aeb-4b0c-adf9-5ce8648ce4e1')
+  assert.equal(resolveOlapKitchen('Bucuresti Popesti').orgId, 'c62f1a95-ef5e-489d-b5d7-91eee1966863')
+  assert.equal(resolveOlapKitchen('Bucuresti Popesti').city, 'BUCURESTI')
+  assert.equal(resolveOlapKitchen('Bucuresti Popesti').label, 'BUC POPESTI')
   assert.equal(resolveOlapKitchen('SmashMe Cluj', 'smashme').orgId, '9c63cff6-1d66-442d-a98d-2302656e3943')
 
   const mockRests = [

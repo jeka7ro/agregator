@@ -174,6 +174,8 @@ function getCanonicalCity(cityName = '') {
     if (
         c.includes('BUC') ||
         c.includes('BUCHAREST') ||
+        c.includes('POPESTI') ||
+        c.includes('POPEȘTI') ||
         c === 'TITAN' ||
         c === 'UNIRII' ||
         c === 'CEAIKOVSKI' ||
@@ -354,15 +356,17 @@ export function resolveMatchingRestaurant(allRests, rawRest, detectedBrand, cano
     const rawSubLoc = `${metaSubLoc} ${rawRest?.city || ''} ${rawRest?.name || ''}`.toUpperCase()
     let subTag = null
     if (canonicalCity === 'BUCURESTI' && !metaSubLoc.includes('MURES') && !metaSubLoc.includes('MUREȘ') && !metaSubLoc.includes('BAIA MARE')) {
-        subTag = (metaSubLoc.includes('UNIRII') || metaSubLoc.includes('HALELOR') || metaSubLoc.includes('BUCURESTI-02')) ? 'UNIRII'
-            : (metaSubLoc.includes('TITAN') || metaSubLoc.includes('1 DECEMBRIE') || metaSubLoc.includes('BUCURESTI-01')) ? 'TITAN'
-                : (metaSubLoc.includes('CORA') || metaSubLoc.includes('MANIU') || metaSubLoc.includes('MILITARI') || metaSubLoc.includes('BUCURESTI-03')) ? 'CORA'
-                    : (metaSubLoc.includes('CEAIKOVSKI') || metaSubLoc.includes('BUCURESTI-04')) ? 'CEAIKOVSKI'
-                        : (rawSubLoc.includes('UNIRII') || rawSubLoc.includes('HALELOR')) ? 'UNIRII'
-                            : (rawSubLoc.includes('TITAN') || rawSubLoc.includes('1 DECEMBRIE')) ? 'TITAN'
-                                : (rawSubLoc.includes('CORA') || rawSubLoc.includes('MANIU') || rawSubLoc.includes('MILITARI')) ? 'CORA'
-                                    : rawSubLoc.includes('CEAIKOVSKI') ? 'CEAIKOVSKI'
-                                        : null
+        subTag = (metaSubLoc.includes('POPESTI') || metaSubLoc.includes('POPEȘTI') || metaSubLoc.includes('BIRUINTEI') || metaSubLoc.includes('BIRUINȚEI') || metaSubLoc.includes('LEORDENI')) ? 'POPESTI'
+            : (metaSubLoc.includes('UNIRII') || metaSubLoc.includes('HALELOR') || metaSubLoc.includes('BUCURESTI-02')) ? 'UNIRII'
+                : (metaSubLoc.includes('TITAN') || metaSubLoc.includes('1 DECEMBRIE') || metaSubLoc.includes('BUCURESTI-01')) ? 'TITAN'
+                    : (metaSubLoc.includes('CORA') || metaSubLoc.includes('MANIU') || metaSubLoc.includes('MILITARI') || metaSubLoc.includes('BUCURESTI-03')) ? 'CORA'
+                        : (metaSubLoc.includes('CEAIKOVSKI') || metaSubLoc.includes('BUCURESTI-04')) ? 'CEAIKOVSKI'
+                            : (rawSubLoc.includes('POPESTI') || rawSubLoc.includes('POPEȘTI') || rawSubLoc.includes('BIRUINTEI') || rawSubLoc.includes('BIRUINȚEI') || rawSubLoc.includes('LEORDENI')) ? 'POPESTI'
+                                : (rawSubLoc.includes('UNIRII') || rawSubLoc.includes('HALELOR')) ? 'UNIRII'
+                                    : (rawSubLoc.includes('TITAN') || rawSubLoc.includes('1 DECEMBRIE')) ? 'TITAN'
+                                        : (rawSubLoc.includes('CORA') || rawSubLoc.includes('MANIU') || rawSubLoc.includes('MILITARI')) ? 'CORA'
+                                            : rawSubLoc.includes('CEAIKOVSKI') ? 'CEAIKOVSKI'
+                                                : null
     } else if (canonicalCity === 'IASI') {
         subTag = (rawSubLoc.includes('IASI#2') || rawSubLoc.includes('IASI-02') || rawSubLoc.includes('VLADIMIRESCU') || rawSubLoc.includes('VLADIMERESCU')) ? 'IASI#2'
             : (rawSubLoc.includes('IASI#1') || rawSubLoc.includes('IASI-01') || rawSubLoc.includes('VOEVOZILOR') || rawSubLoc.includes('VOIEVOZILOR')) ? 'IASI#1'
@@ -3208,6 +3212,7 @@ app.get('/api/sales/executive-summary', async (req, res) => {
 
         const getPhysicalLocationLabel = (restObj, fallbackCity = '') => {
             const combined = `${restObj?.name || ''} ${restObj?.city || ''} ${restObj?.address || ''} ${restObj?.brands?.name || ''} ${fallbackCity || ''}`.toUpperCase()
+            if (combined.includes('POPESTI') || combined.includes('POPEȘTI') || combined.includes('BIRUINTEI') || combined.includes('BIRUINȚEI') || combined.includes('LEORDENI')) return 'BUC POPESTI'
             if (combined.includes('CEAIKOVSKI') || combined.includes('BUCURESTI-04')) return 'BUC CEAIKOVSKI'
             if (combined.includes('CORA') || combined.includes('MANIU') || combined.includes('MILITARI') || combined.includes('BUCURESTI-03')) return 'BUC CORA'
             if (combined.includes('UNIRII') || combined.includes('HALELOR') || combined.includes('BUCURESTI-02')) return 'BUC UNIRII'
