@@ -2160,20 +2160,32 @@ async function fetchLiveAndWebhookOrdersForDay(dayStr, allRests = []) {
                 const orgNameById = {}
                 freshOrgs.forEach(o => { orgNameById[o.id] = o.name || '' })
 
-                const delivRes = await withTimeout(fetch('https://api-eu.syrve.live/api/1/deliveries/by_delivery_date_and_status', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${tokenObj.token}` },
-                    body: JSON.stringify({
-                        organizationIds: freshOrgs.map(o => o.id),
-                        deliveryDateFrom: `${dayStr} 00:00:00.000`,
-                        deliveryDateTo: `${dayStr} 23:59:59.999`
-                    })
-                }), 4500)
-                if (!delivRes.ok) return []
-                const delivData = await delivRes.json()
+                // Syrve Cloud returns HTTP 422 TOO_MANY_DATA_REQUESTED when organizationIds.length > 25!
+                // Chunk into parallel batches of 15 so all 26+ organizations (including BUC POPESTI) return cleanly in ~650ms.
+                const orgIds = freshOrgs.map(o => o.id)
+                const orgChunks = []
+                for (let i = 0; i < orgIds.length; i += 15) orgChunks.push(orgIds.slice(i, i + 15))
+                const chunkGroups = await Promise.all(orgChunks.map(async (chunk) => {
+                    try {
+                        const delivRes = await withTimeout(fetch('https://api-eu.syrve.live/api/1/deliveries/by_delivery_date_and_status', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${tokenObj.token}` },
+                            body: JSON.stringify({
+                                organizationIds: chunk,
+                                deliveryDateFrom: `${dayStr} 00:00:00.000`,
+                                deliveryDateTo: `${dayStr} 23:59:59.999`
+                            })
+                        }), 4500)
+                        if (!delivRes.ok) return []
+                        const delivData = await delivRes.json()
+                        return delivData.ordersByOrganizations || []
+                    } catch (_) {
+                        return []
+                    }
+                }))
                 const keyRows = []
 
-                for (const grp of (delivData.ordersByOrganizations || [])) {
+                for (const grp of chunkGroups.flat()) {
                     const orgId = grp.organizationId
                     const matchedRest = restByOrgId[orgId] || null
                     const orgName = orgNameById[orgId] || matchedRest?.city || matchedRest?.name || ''

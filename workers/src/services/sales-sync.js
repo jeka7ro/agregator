@@ -769,18 +769,28 @@ export class SalesSync {
                 const { token } = await resAuth.json();
                 if (!token) continue;
 
-                const res = await fetch('https://api-eu.syrve.live/api/1/deliveries/by_delivery_date_and_status', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({
-                        organizationIds: orgs,
-                        deliveryDateFrom: startToday,
-                        deliveryDateTo: endToday
-                    })
-                });
-                if (!res.ok) continue;
-                const data = await res.json();
-                for (const grp of (data.ordersByOrganizations || [])) {
+                // Syrve Cloud rejects >25 organizationIds with HTTP 422 TOO_MANY_DATA_REQUESTED -> chunk by 15 in parallel
+                const orgChunks = [];
+                for (let ci = 0; ci < orgs.length; ci += 15) orgChunks.push(orgs.slice(ci, ci + 15));
+                const chunkGroups = await Promise.all(orgChunks.map(async (chunk) => {
+                    try {
+                        const res = await fetch('https://api-eu.syrve.live/api/1/deliveries/by_delivery_date_and_status', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                            body: JSON.stringify({
+                                organizationIds: chunk,
+                                deliveryDateFrom: startToday,
+                                deliveryDateTo: endToday
+                            })
+                        });
+                        if (!res.ok) return [];
+                        const data = await res.json();
+                        return data.ordersByOrganizations || [];
+                    } catch (_) {
+                        return [];
+                    }
+                }));
+                for (const grp of chunkGroups.flat()) {
                     for (const item of (grp.orders || [])) {
                         if (item.id && item.order) {
                             syrveOrderMap.set(item.id, item.order);

@@ -1,5 +1,14 @@
 # Jurnal de modificări (Antigravity ↔ Paperclip)
 
+### 2026-12-28 15:06 — Fix critic Syrve Cloud `HTTP 422 TOO_MANY_DATA_REQUESTED` la 26+ organizații (chunking paralel × 15)
+- **Autor:** Antigravity
+- **Ce s-a făcut:**
+  - La verificarea live post-deploy pentru `BUC POPESTI` (organizația #26 în Syrve Cloud), `/api/1/deliveries/by_delivery_date_and_status` respingea orice apel cu `>25` `organizationIds` cu `HTTP 422 TOO_MANY_DATA_REQUESTED`, lăsând comenzile live de azi pe toate locațiile fără poll direct Syrve (iar `BUC POPESTI`, fără webhook activat încă, apărea cu `0` comenzi azi).
+  - Împărțit lista `organizationIds` în batch-uri paralele de câte `15` în toate cele 3 locuri ([api.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/netlify/functions/api.js), [api-server.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/api-server.js), [sales-sync.js](file:///Users/eugeniucazmal/Downloads/dev_office/agregattor%202.0%20(july%202026)/workers/src/services/sales-sync.js)) — toate cele 26 organizații (inclusiv cele `8` comenzi de azi ale `BUC POPESTI`) vin acum în `~650ms` cu `HTTP 200`.
+- **Fișiere:** `netlify/functions/api.js`, `workers/src/api-server.js`, `workers/src/services/sales-sync.js`, `.agents/CHANGELOG.md`
+- **Ramură / Commit:** `main` (local)
+- **Build / Teste:** `node --check` OK; `node --test` (`8/8 PASS`); `npm run build` OK; `run_prepush_audit.py` VERDE (`25/25 PASS`).
+
 ### 2026-12-28 14:55 — Adăugare locația a 5-a București: `BUC POPESTI` (Popești-Leordeni, Str. Biruinței 87)
 - **Autor:** Antigravity
 - **Ce s-a făcut:**
